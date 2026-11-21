@@ -2230,6 +2230,7 @@
     function flat(el, cut) {
       const c = el.cloneNode(true);
       if (cut) regions(c).forEach(r => { const p = document.createElement(r.tagName); p.id = r.id; r.replaceWith(p); });
+      $$('form[data-g-action]', c).forEach(f => { f.setAttribute('action', f.getAttribute('data-g-action')); f.removeAttribute('data-g-action'); });   /* a bound form keeps its {name} template in data-g-action (d893dc6): the answer has it in action, as the page was sent */
       $$('input', c).forEach(i => { i.removeAttribute('value'); i.removeAttribute('checked'); });
       $$('option', c).forEach(o => o.removeAttribute('selected'));
       $$('textarea', c).forEach(t => { t.textContent = ''; });
