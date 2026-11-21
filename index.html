@@ -146,7 +146,7 @@ try{document.getElementById('scene').style.cssText+=(function(g){return g&&/^[\w
 :root {
   --g-accent: #0071E3;   /* brand colour */
   --g-accent-fg: #fff;   /* text on accent */
-  --g-blur: blur(30px) saturate(180%);
+  --g-blur: blur(20px) saturate(180%);
   --g-font: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, sans-serif;   /* default: the system font */
 }</pre></div>
     </div>
@@ -802,7 +802,7 @@ Glass.morph('#result', html);              // html string or an element; returns
       <div><span class="sw" style="background:rgba(255,255,255,.10)"></span><b>--g-fill</b> rgba(255,255,255,.10)</div>
       <div><span class="sw" style="background:rgba(0,0,0,.16)"></span><b>--g-fill-recessed</b> rgba(0,0,0,.16)</div>
       <div><span class="sw" style="background:#fff"></span><b>--g-text</b> #fff · -2 77% · -3 60%</div>
-      <div><b>--g-blur</b> blur(30px) saturate(180%)</div>
+      <div><b>--g-blur</b> blur(20px) saturate(180%)</div>
       <div><b>--g-radius-card</b> 32px · field height/3 (≈15px) · small 8px · pill 999px</div>
       <div><b>--g-rim</b> inner highlight shadow</div>
       <div><b>--g-focus</b> dark + white double ring</div>
@@ -856,8 +856,8 @@ Glass.morph('#result', html);              // html string or an element; returns
       <div role="tablist" id="toneTabs"><button aria-selected="true">Vivid</button><button>Soft</button><button>Pastel</button><button>Chalk</button></div></fieldset>
     <fieldset class="ctl__group"><legend>Liquid speed</legend>
       <div role="tablist" id="speedTabs"><button>Still</button><button>Real time</button><button aria-selected="true">Calm</button><button>Mid</button><button>Lively</button></div></fieldset>
-    <div class="ctl__group"><div class="ctl__line"><label for="blurRange">Glass blur</label><output id="blurOut">30 px</output></div>
-      <input id="blurRange" type="range" min="0" max="80" value="30"></div>
+    <div class="ctl__group"><div class="ctl__line"><label for="blurRange">Glass blur</label><output id="blurOut">20 px</output></div>
+      <input id="blurRange" type="range" min="0" max="80" value="20"></div>
     <div class="ctl__group"><div class="ctl__line"><label for="fillRange">Glass opacity</label><output id="fillOut">10%</output></div>
       <input id="fillRange" type="range" min="2" max="32" value="10"></div>
   </aside>

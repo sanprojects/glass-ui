@@ -39,7 +39,7 @@
   --g-fill-work: rgba(10,16,38,.24);   /* the workspace of .g-shell: a navy tint, darker than the panels around it */
   --g-line: rgba(255,255,255,.12);
 
-  --g-blur: blur(30px) saturate(180%);
+  --g-blur: blur(20px) saturate(180%);
   --g-rim: inset -.5px .5px .5px rgba(255,255,255,.4), inset 0 .5px 6px rgba(255,255,255,.14);
   --g-shadow: 0 0 0 0 transparent;   /* panels cast no shadow: the background is far behind them */
   --g-shadow-float: 0 24px 60px rgba(0,0,0,.28);
