@@ -515,3 +515,22 @@ test('list: a click on the empty edge of a linked row opens its link (the stretc
   const out = await page.evaluate(() => { const h = location.hash; document.getElementById('edge-box').remove(); return h; });
   assert.deepEqual({ onText: r.onText, stretchedBeforeHover: r.rows, opened: out }, { onText: false, stretchedBeforeHover: 0, opened: '#row-edge' });
 });
+
+test('a wrap with only the clear cross keeps the field inset, a leading icon still gets the 40px gutter', async () => {
+  const r = await page.evaluate(() => {
+    const box = document.createElement('div'); box.className = 'g-root';
+    box.innerHTML = '<div class="g-field"><label for="plain">RGB</label><input id="plain" type="text" value="rgb(1,2,3)"></div>'
+      + '<div class="g-input-wrap"><span data-icon="search"></span><input id="icon" type="search" value="q"></div>'
+      + '<div class="g-input-wrap g-stepper" data-g-number><button class="g-input-start" type="button" data-step="-1"></button><input id="step" type="number" value="2"><button class="g-input-end" type="button" data-step="1"></button></div>';
+    document.body.appendChild(box);
+    Glass.init(box);
+    const pad = id => getComputedStyle(box.querySelector('#' + id)).paddingLeft;
+    const out = { plain: pad('plain'), icon: pad('icon'), step: pad('step'), wrap: box.querySelector('#plain').parentElement.className };
+    box.remove();
+    return out;
+  });
+  assert.equal(r.wrap, 'g-input-wrap');
+  assert.equal(r.plain, '16px');
+  assert.equal(r.icon, '40px');
+  assert.equal(r.step, '40px');
+});

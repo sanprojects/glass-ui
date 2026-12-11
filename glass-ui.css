@@ -499,7 +499,8 @@ input[type=number], [data-g-number] input { touch-action: pan-x; }
 /* an input is never narrower than 200px, so it stays usable; in a container narrower than that it takes the whole width */
 .g-input-wrap, .g-select { min-width: 200px; }
 .g-input-wrap > span[data-icon]:not(.g-input-end) { position: absolute; left: var(--g-inset); --g-icon-size: var(--g-icon-md); color: var(--g-text-3); pointer-events: none; }
-.g-input-wrap > :is(input, select) { padding-left: 40px; }
+/* leading icon / start button only: auto-clear wraps a field in .g-input-wrap with no icon, and must not keep this gutter */
+.g-input-wrap:has(> span[data-icon]:not(.g-input-end), > .g-input-start) > :is(input, select) { padding-left: 40px; }
 /* Trailing slot: a status icon (svg) or a button such as the password eye */
 .g-input-end, .g-input-start { position: absolute; right: 6px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--g-text-2); cursor: pointer; transition: background var(--g-dur), opacity var(--g-dur); }
 span.g-input-end { right: var(--g-inset); width: var(--g-icon-md); height: var(--g-icon-md); --g-icon-size: var(--g-icon-md); pointer-events: none; cursor: default; }
