@@ -14,10 +14,21 @@
   function load(k){ try{ return localStorage.getItem(k); }catch(_){ return null; } }
   try{ customs=JSON.parse(load('g-bg-custom')||'[]')||[]; }catch(_){ customs=[]; }
   function keyOf(b){ return b.getAttribute('data-scene')+(b.hasAttribute('data-id')?':'+b.getAttribute('data-id'):''); }
-  function setScene(k, c, quiet){ var key=c?'custom:'+c.id:k;
+  /* PERF: glass-ui-liquid.js is not on the page for waves/custom; load it the first time a colour scene needs WebGL */
+  var liquidWait=null;
+  function needsLiquid(k){ return k==='liquid' || k==='gradient'; }
+  function ensureLiquid(k, fn){
+    if (!needsLiquid(k) || (window.Glass && Glass.liquid)) { fn && fn(); return; }
+    var src=scene.getAttribute('data-liquid-src');
+    if (!src) { fn && fn(); return; }
+    if (!liquidWait) liquidWait=new Promise(function(res){ var s=document.createElement('script'); s.src=src; s.onload=s.onerror=function(){ res(); }; document.head.appendChild(s); });
+    liquidWait.then(function(){ fn && fn(); });
+  }
+  function setScene(k, c, quiet){ ensureLiquid(k, function(){
+    var key=c?'custom:'+c.id:k;
     scene.setAttribute('data-scene', k); scene.style.backgroundImage=c?'url("'+c.src+'")':'';
     Array.prototype.forEach.call(chips.querySelectorAll('.sw-btn'), function(b){ b.setAttribute('aria-pressed', keyOf(b)===key ? 'true':'false'); });
-    if(!quiet) store('g-bg-scene', key); }
+    if(!quiet) store('g-bg-scene', key); }); }
   function pick(row, btn){ Array.prototype.forEach.call(row.querySelectorAll('.sw-btn'), function(b){ b.setAttribute('aria-pressed','false'); b.classList.remove('is-active'); }); if (btn.tagName==='BUTTON') btn.setAttribute('aria-pressed','true'); else btn.classList.add('is-active'); }
   /* background */
   chips.addEventListener('click', function(e){ var b=e.target.closest('.sw-btn'); if(!b) return;

@@ -111,8 +111,10 @@
 	/* the colours (--sc0..4) come from an inline script that runs after this file: drawing before that would paint the stock palette (a bluish-pink flash, like Aurora) and save it as the poster;
 	   the poster / CSS ground stays until they are there (the style observer calls sync again), and a page that never sets them gets the stock palette once it has loaded */
 	function haveColours() { return getComputedStyle(scene).getPropertyValue('--sc1').trim() !== '' || document.readyState === 'complete'; }
+	var reduce = matchMedia('(prefers-reduced-motion: reduce)');
 	function start() {
 		if (!haveColours()) return;
+		if (reduce.matches) return;   /* PERF: CSS poster, no WebGL */
 		if (soft || (!cv && !build())) return;
 		if (!cv.parentNode) scene.appendChild(cv);
 		scene.classList.add('is-waves');
@@ -128,6 +130,7 @@
 	}
 	function sync() { cols = null; if (cv) later(); scene.getAttribute('data-scene') === 'waves' ? start() : stop(); }   /* also on the style: a picked colour sets --sc0..4 there, and a still scene must repaint */
 
+	if (reduce.addEventListener) reduce.addEventListener('change', function () { stop(); sync(); });
 	new MutationObserver(sync).observe(scene, { attributes: true, attributeFilter: ['data-scene', 'style'] });
 	window.addEventListener('resize', function () { cols = null; draw(); });
 	sync();
