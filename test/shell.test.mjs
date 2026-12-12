@@ -98,6 +98,24 @@ test('dragged narrow, the panel stacks; a pull to the right brings it back', asy
   await page.close();
 });
 
+test('a click on the stacked seam brings the panel back', async () => {
+  const page = await open();
+  const shell = await page.locator('#shell').boundingBox();
+  const handle = await page.locator('#shell > .g-shell-resize').boundingBox();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(shell.x + 80, handle.y + handle.height / 2);
+  await page.mouse.up();
+  assert.equal((await layout(page)).stacked, true);
+  const seam = await page.locator('#shell > .g-shell-resize').boundingBox();
+  assert.ok(seam.width > 200, 'stacked handle is the horizontal seam: ' + seam.width);
+  await page.mouse.click(seam.x + seam.width / 2, seam.y + seam.height / 2);
+  const back = await layout(page);
+  assert.equal(back.stacked, false);
+  assert.ok(back.side >= 280, 'restored width: ' + back.side);
+  await page.close();
+});
+
 test('double-click on the handle restores the default', async () => {
   const page = await open();
   await page.evaluate(() => {

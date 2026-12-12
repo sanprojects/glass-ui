@@ -1677,7 +1677,7 @@
         const floor = Math.max(SHELL_FLOOR, min);
         const cur = shellStored() || {};
         const aside = shell.querySelector(':scope > aside');
-        drag = { id: e.pointerId, floor, max: Math.max(floor, shell.clientWidth - 240), last: cur.w || Math.round(aside.getBoundingClientRect().width) || 300 };
+        drag = { id: e.pointerId, floor, max: Math.max(floor, shell.clientWidth - 240), last: cur.w || Math.round(aside.getBoundingClientRect().width) || 300, x: e.clientX, y: e.clientY, moved: false };
         h.setAttribute('data-g-on', '');
         document.documentElement.setAttribute('data-g-resize', '');
         try { h.setPointerCapture(e.pointerId); } catch (err) {}
@@ -1685,17 +1685,24 @@
       });
       h.addEventListener('pointermove', e => {
         if (!drag || e.pointerId !== drag.id) return;
+        if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+        drag.moved = true;
         const x = e.clientX - shell.getBoundingClientRect().left;
         if (x < drag.floor) shellApply({ w: drag.last, stack: 1 });
         else { drag.last = Math.min(drag.max, Math.max(drag.floor, Math.round(x))); shellApply({ w: drag.last }); }
       });
       const end = e => {
         if (!drag || (e && e.pointerId !== drag.id)) return;
-        const v = document.documentElement.hasAttribute('data-g-stack') ? { w: drag.last, stack: 1 } : { w: drag.last };
+        const was = drag;
         drag = null;
         h.removeAttribute('data-g-on');
         document.documentElement.removeAttribute('data-g-resize');
-        shellSave(v);
+        if (!was.moved && document.documentElement.hasAttribute('data-g-stack')) {
+          const w = was.last || 300;
+          shellApply({ w }); shellSave({ w });
+          return;
+        }
+        shellSave(document.documentElement.hasAttribute('data-g-stack') ? { w: was.last, stack: 1 } : { w: was.last });
       };
       h.addEventListener('pointerup', end);
       h.addEventListener('pointercancel', end);

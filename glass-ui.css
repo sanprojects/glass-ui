@@ -1446,16 +1446,17 @@ button:is([data-hint], :where(.g-field[title]:not([data-no-hint], [data-no-hint]
 :is(.g-shell--tools, .g-shell:where([data-fixed])):has(> aside):has(> :is(main, section) ~ [data-g-aside]:not([hidden])) { grid-template-columns: var(--g-shell-side) minmax(0, 1fr) var(--g-shell-side); }
 @media (max-width: 900px) { :is(.g-shell--tools, .g-shell:where([data-fixed])):has(> aside):has(> :is(main, section) ~ [data-g-aside]:not([hidden])) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; } }
 html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):has(> aside):has(> :is(main, section) ~ [data-g-aside]:not([hidden])) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
-/* .g-shell--stack: the panel is always on top on the whole width (what the narrow screen does), whatever the width.
-   html[data-g-stack]: the same, from a drag that went under the floor (glass-ui.js), before the shell is in the page. */
-html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])),
+/* .g-shell--stack: the panel is always on top on the whole width (what the narrow screen does), whatever the width. */
 :is(.g-shell--tools, .g-shell:where([data-fixed])).g-shell--stack { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])) > aside,
 :is(.g-shell--tools, .g-shell:where([data-fixed])).g-shell--stack > aside { max-height: 45dvh; }
-/* the drag handle: on the seam, or at the left edge while stacked so a pull to the right brings the panel back. Gone under 900px. */
+/* html[data-g-stack]: stacked by a drag. A 10px split row under the panel is the handle, so it can be pulled back. */
+html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 10px minmax(0, 1fr); grid-template-areas: "side" "split" "work"; }
+html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) > aside { grid-area: side; max-height: 45dvh; }
+html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) > :is(main, section) { grid-area: work; }
 .g-shell-resize { position: absolute; z-index: 4; top: 0; bottom: 0; left: var(--g-shell-side); width: 10px; margin-left: -5px; cursor: col-resize; touch-action: none; user-select: none; }
-html[data-g-stack] .g-shell-resize { left: 0; margin-left: 0; }
+html[data-g-stack] .g-shell-resize { grid-area: split; position: relative; inset: auto; width: auto; height: 10px; margin: 0; cursor: ns-resize; }
 .g-shell-resize::after { content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; margin-left: -.5px; background: transparent; transition: background var(--g-dur); }
+html[data-g-stack] .g-shell-resize::after { inset: 50% 30% auto; width: auto; height: 1px; margin: -.5px 0 0; background: var(--g-line); }
 @media (hover: hover) { .g-shell-resize:hover::after, .g-shell-resize[data-g-on]::after { background: var(--g-line); } }
 html[data-g-resize], html[data-g-resize] * { cursor: col-resize !important; user-select: none !important; }
 @media (max-width: 900px) { .g-shell-resize { display: none; } }
