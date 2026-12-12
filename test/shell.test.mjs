@@ -116,7 +116,7 @@ test('a click on the stacked seam brings the panel back', async () => {
   await page.close();
 });
 
-test('stacked, the seam resizes height; pulled too far it becomes a sidebar again', async () => {
+test('stacked, the seam shrinks height; pulled taller than it is it becomes a sidebar', async () => {
   const page = await open();
   const shell = await page.locator('#shell').boundingBox();
   const handle = await page.locator('#shell > .g-shell-resize').boundingBox();
@@ -125,22 +125,31 @@ test('stacked, the seam resizes height; pulled too far it becomes a sidebar agai
   await page.mouse.move(shell.x + 80, handle.y + handle.height / 2);
   await page.mouse.up();
   assert.equal((await layout(page)).stacked, true);
+  await page.evaluate(() => {
+    const k = 'g-shell-side:' + location.pathname;
+    const v = JSON.parse(localStorage.getItem(k) || '{}');
+    v.h = 220;
+    localStorage.setItem(k, JSON.stringify(v));
+    document.documentElement.style.setProperty('--g-shell-head', '220px');
+  });
   const before = await page.evaluate(() => document.getElementById('panel').getBoundingClientRect().height);
+  assert.ok(before >= 200, 'planted stacked height: ' + before);
   const seam = await page.locator('#shell > .g-shell-resize').boundingBox();
   const mid = { x: seam.x + seam.width / 2, y: seam.y + seam.height / 2 };
   await page.mouse.move(mid.x, mid.y);
   await page.mouse.down();
-  await page.mouse.move(mid.x, shell.y + Math.min(shell.height * 0.35, before + 80));
+  await page.mouse.move(mid.x, mid.y - 80);
   await page.mouse.up();
-  const midState = await layout(page);
-  assert.equal(midState.stacked, true);
-  const h = JSON.parse(midState.stored).h;
-  assert.ok(h > before, 'taller: ' + before + ' -> ' + h);
-  await page.mouse.move(mid.x, (await page.locator('#shell > .g-shell-resize').boundingBox()).y);
+  const shrunk = await layout(page);
+  assert.equal(shrunk.stacked, true);
+  const h = JSON.parse(shrunk.stored).h;
+  assert.ok(h < before - 40, 'shorter: ' + before + ' -> ' + h);
+  const after = await page.locator('#shell > .g-shell-resize').boundingBox();
+  await page.mouse.move(after.x + after.width / 2, after.y + after.height / 2);
   await page.mouse.down();
-  await page.mouse.move(mid.x, shell.y + shell.height * 0.6);
+  await page.mouse.move(after.x + after.width / 2, after.y + 60);
   await page.mouse.up();
-  assert.equal((await layout(page)).stacked, false, 'too tall: back to sidebar');
+  assert.equal((await layout(page)).stacked, false, 'taller than it is: back to sidebar');
   await page.close();
 });
 

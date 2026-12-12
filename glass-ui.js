@@ -1636,7 +1636,7 @@
     }).observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-fixed'] });
   }
   /* A tools panel the visitor can drag: --g-shell-w / --g-shell-head on <html> (remembered per path as g-shell-side:…).
-     Too narrow → stacks (html[data-g-stack]); stacked, the seam is height, pulled too tall → sidebar again. A page that already has .g-shell--stack is left as it is. */
+     Too narrow → stacks (html[data-g-stack]); stacked, the seam shrinks height, pulled taller than it is → sidebar. A page that already has .g-shell--stack is left as it is. */
   const SHELL_FLOOR = 220, SHELL_HEAD_MIN = 72;
   const shellKey = () => 'g-shell-side:' + location.pathname;
   function shellStored() {
@@ -1679,7 +1679,8 @@
         const cur = shellStored() || {};
         const aside = shell.querySelector(':scope > aside');
         const stacked = document.documentElement.hasAttribute('data-g-stack');
-        drag = { id: e.pointerId, floor, max: Math.max(floor, shell.clientWidth - 240), last: cur.w || Math.round(aside.getBoundingClientRect().width) || 300, head: stacked ? (cur.h || Math.round(aside.getBoundingClientRect().height)) : (cur.h || 0), x: e.clientX, y: e.clientY, moved: false, axis: stacked ? '' : 'x' };
+        const head = stacked ? (cur.h || Math.round(aside.getBoundingClientRect().height)) : (cur.h || 0);
+        drag = { id: e.pointerId, floor, max: Math.max(floor, shell.clientWidth - 240), last: cur.w || Math.round(aside.getBoundingClientRect().width) || 300, head, cap: stacked ? Math.round(aside.getBoundingClientRect().height) : 0, x: e.clientX, y: e.clientY, moved: false, axis: stacked ? '' : 'x' };
         h.setAttribute('data-g-on', '');
         document.documentElement.setAttribute('data-g-resize', stacked ? 'y' : 'x');
         try { h.setPointerCapture(e.pointerId); } catch (err) {}
@@ -1693,10 +1694,9 @@
         document.documentElement.setAttribute('data-g-resize', drag.axis);
         const box = shell.getBoundingClientRect();
         if (drag.axis === 'y') {
-          const cap = Math.round(box.height * .48);
-          drag.head = Math.max(SHELL_HEAD_MIN, Math.round(e.clientY - box.top));
-          if (drag.head >= cap) shellApply({ w: drag.last });
-          else shellApply({ w: drag.last, stack: 1, h: Math.min(drag.head, cap - 1) });
+          const head = Math.max(SHELL_HEAD_MIN, Math.round(e.clientY - box.top));
+          if (head > drag.cap) shellApply({ w: drag.last });
+          else { drag.head = head; shellApply({ w: drag.last, stack: 1, h: drag.head }); }
           return;
         }
         const x = e.clientX - box.left;
