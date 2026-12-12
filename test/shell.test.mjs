@@ -109,6 +109,7 @@ test('a click on the stacked seam brings the panel back', async () => {
   assert.equal((await layout(page)).stacked, true);
   const seam = await page.locator('#shell > .g-shell-resize').boundingBox();
   assert.ok(seam.width > 200, 'stacked handle is the horizontal seam: ' + seam.width);
+  assert.ok(seam.height >= 20, 'stacked handle is a wide hit, not a 10px strip: ' + seam.height);
   await page.mouse.click(seam.x + seam.width / 2, seam.y + seam.height / 2);
   const back = await layout(page);
   assert.equal(back.stacked, false);

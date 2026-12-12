@@ -1449,14 +1449,14 @@ html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):has(> asid
 /* .g-shell--stack: the panel is always on top on the whole width (what the narrow screen does), whatever the width. */
 :is(.g-shell--tools, .g-shell:where([data-fixed])).g-shell--stack { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 :is(.g-shell--tools, .g-shell:where([data-fixed])).g-shell--stack > aside { max-height: 45dvh; }
-/* html[data-g-stack]: stacked by a drag. A 10px split row under the panel is the handle, so it can be pulled back. */
-html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--g-shell-head, auto) 10px minmax(0, 1fr); grid-template-areas: "side" "split" "work"; }
+/* html[data-g-stack]: stacked by a drag. The handle sits on the seam (invisible, wide) so the panel can be pulled back. */
+html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--g-shell-head, auto) minmax(0, 1fr); grid-template-areas: "side" "work"; }
 html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) > aside { grid-area: side; max-height: var(--g-shell-head, 45dvh); min-height: 4.5rem; }
 html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) > :is(main, section) { grid-area: work; }
 .g-shell-resize { position: absolute; z-index: 4; top: 0; bottom: 0; left: var(--g-shell-side); width: 10px; margin-left: -5px; cursor: col-resize; touch-action: none; user-select: none; }
-html[data-g-stack] .g-shell-resize { grid-area: split; position: relative; inset: auto; width: auto; height: 10px; margin: 0; cursor: ns-resize; }
+html[data-g-stack] .g-shell-resize { grid-area: side; left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 24px; margin: 0 0 -12px; cursor: ns-resize; }
 .g-shell-resize::after { content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; margin-left: -.5px; background: transparent; transition: background var(--g-dur); }
-html[data-g-stack] .g-shell-resize::after { inset: 50% 30% auto; width: auto; height: 1px; margin: -.5px 0 0; background: var(--g-line); }
+html[data-g-stack] .g-shell-resize::after { display: none; }
 @media (hover: hover) { .g-shell-resize:hover::after, .g-shell-resize[data-g-on]::after { background: var(--g-line); } }
 html[data-g-resize="x"], html[data-g-resize="x"] * { cursor: col-resize !important; user-select: none !important; }
 html[data-g-resize="y"], html[data-g-resize="y"] * { cursor: ns-resize !important; user-select: none !important; }
