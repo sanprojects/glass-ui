@@ -13,6 +13,7 @@
  *   (automatic) every text <input> in a .g-field gets this cross; data-g-no-clear on the input or a container turns it off. Written by hand:
  *   <input pattern="…" data-error="Message" required>  -> checks in a .g-field: pattern as you type; empty required after leaving / on submit (data-error-required); red control + message under it
  *   <button class="g-input-end" data-icon="x" data-g-clear-input aria-label="Clear">  -> clear cross inside .g-input-wrap: shown while the <input> has a value, click empties it (fires `input`) and focuses it
+ *   <a data-g-reset role="button" data-icon="undo-2" href="/list" data-keep="q">  -> reset of a GET form: inactive (aria-disabled) while every field except those in data-keep is at its default; a click puts those fields back (the kept ones stay, the address follows). href is the way without JS.
  *   <button class="g-input-end" data-g-password>  -> show/hide password (inside .g-input-wrap next to the <input type=password>)
  *   <div class="g-input-wrap g-stepper" data-g-number> -> number field with − / + buttons (data-step="-1" / "1")
  *   <div class="g-input-wrap g-color" data-g-color>    -> colour field: swatch (native picker) + hex text input
@@ -34,6 +35,7 @@
  *   <button data-size="sm" data-g-toggle aria-pressed="false">Design</button>  -> toggle chip
  *   <button data-g-toggle data-icon="eye-off" aria-pressed="true" aria-label="Hide ticked"></button>  -> round icon toggle (the state is aria-pressed; the button fires a non-bubbling `change` after it flips)
  *   <button popovertarget="p"> + <aside popover id="p"> -> native popover panel (top layer, closes on outside click / Esc)
+ *   .g-shell--tools / [data-fixed]: the left panel is draggable; below a floor it stacks (html[data-g-stack]); width is kept per path in localStorage (g-shell-side:…)
  *   (automatic) touch hover: a finger on an element is a mouse over it ([data-g-hover] + mouseover/mouseenter for the page's handlers), lifted off it: no click; <html data-g-touch-hover="off"> turns it off
  *   title="…" on any element inside .g-root -> glass tooltip (data-tip-position="bottom" to show it below)
  *   data-icon="play" / data-icon-end="chevron-down" / data-icon="heart" on any element -> icon from glass-icons.css (Lucide subset, CSS masks; no JS involved)
@@ -70,6 +72,21 @@
   /* num(el, 'data-g-more', 5): an integer attribute, or the default */
   function num(node, attr, def) { return parseInt(node.getAttribute(attr), 10) || def; }
   function isDisabled(node) { return node.getAttribute('aria-disabled') === 'true'; }
+  /* named controls of a form that go into its address (not buttons, files) */
+  function fieldsOf(f) { return [...f.elements].filter(e => e.name && !e.disabled && /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !/^(submit|button|reset|image|file)$/.test(e.type)); }
+  /* true when e is at the value the kit leaves out of the address (empty text, unchecked box, first option / first radio, or data-default) */
+  function atDefault(e) {
+    const f = e.form, d = e.getAttribute('data-default');
+    if (d !== null && e.type !== 'checkbox' && e.type !== 'radio' && !e.multiple) return e.value === d;
+    if (e.type === 'checkbox') return !e.checked;
+    if (e.type === 'radio') {
+      if (!f) return !e.checked;
+      const rs = fieldsOf(f).filter(r => r.type === 'radio' && r.name === e.name);
+      return !e.checked || rs[0] === e;
+    }
+    if (e.tagName === 'SELECT') return e.selectedIndex <= 0;
+    return e.value === '';
+  }
   /* commit(field): a value changed by script gets the same input + change events as one typed by the user */
   function commit(node) { fire(node, 'input'); fire(node, 'change'); }
   function once(node, key) { const d = mem(node, 'done') || mem(node, 'done', {}); if (d[key]) return false; d[key] = 1; return true; }
@@ -1378,6 +1395,54 @@
     Object.defineProperty(HTMLInputElement.prototype, 'value', { get: d.get, set, configurable: true, enumerable: d.enumerable });
   })();
   on('click', '[data-g-clear-input]', (e, b) => { const i = clearInput(b); if (!i) return; i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); clearSync(b); });
+  /* reset of a form: <a data-g-reset href="…" data-keep="q,lang"> (or a <button>). Inactive while every visible field except those in data-keep is at its default.
+     A click puts those fields back; data-keep stays (a search that the filters narrowed). href is the way without JS, and for a modified click (a new tab). */
+  function resetKeep(a) { return new Set((a.getAttribute('data-keep') || '').split(/[\s,]+/).filter(Boolean)); }
+  function resetDirty(f, keep) { return fieldsOf(f).some(e => e.type !== 'hidden' && !keep.has(e.name) && !atDefault(e)); }
+  function toDefault(e) {
+    const d = e.getAttribute('data-default');
+    if (e.type === 'checkbox') e.checked = false;
+    else if (e.type === 'radio') {
+      const rs = fieldsOf(e.form).filter(r => r.type === 'radio' && r.name === e.name);
+      rs.forEach(r => { r.checked = r === rs[0]; });
+    } else if (e.tagName === 'SELECT' && e.multiple) [...e.options].forEach(o => { o.selected = false; });
+    else if (e.tagName === 'SELECT') e.selectedIndex = d !== null ? Math.max(0, [...e.options].findIndex(o => o.value === d)) : 0;
+    else e.value = d !== null ? d : '';
+  }
+  function resetSync(a) {
+    const f = a.closest('form'); if (!f) return;
+    const keep = resetKeep(a), dirty = resetDirty(f, keep);
+    if (dirty) a.removeAttribute('aria-disabled'); else a.setAttribute('aria-disabled', 'true');
+    if (mem(a, 'tab') === undefined) mem(a, 'tab', a.hasAttribute('tabindex') ? a.tabIndex : null);
+    if (dirty) { const t = mem(a, 'tab'); if (t == null) a.removeAttribute('tabindex'); else a.tabIndex = t; } else a.tabIndex = -1;
+    if (a.tagName !== 'A') return;
+    const base = mem(a, 'href') || mem(a, 'href', a.getAttribute('href') || '');
+    const u = new URL(base, location.href);
+    keep.forEach(name => {
+      const e = fieldsOf(f).find(x => x.name === name);
+      if (e && !atDefault(e)) u.searchParams.set(name, e.value); else u.searchParams.delete(name);
+    });
+    const next = u.pathname + u.search + u.hash;
+    if (a.getAttribute('href') !== next) a.setAttribute('href', next);
+  }
+  function initReset(a) { resetSync(a); }
+  let resetQuiet = false;   /* while a reset puts the fields back: the kit's select paints, the address waits for the last field */
+  on('input', 'form', (e, f) => $$('[data-g-reset]', f).forEach(resetSync));
+  on('change', 'form', (e, f) => $$('[data-g-reset]', f).forEach(resetSync));
+  on('click', '[data-g-reset]', (e, a) => {
+    const f = a.closest('form'); if (f) resetSync(a);
+    if (isDisabled(a)) { e.preventDefault(); e.stopPropagation(); return; }
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+    if (!f) return;
+    e.preventDefault(); e.stopPropagation();
+    const keep = resetKeep(a); let last = null;
+    resetQuiet = true;
+    try {
+      fieldsOf(f).forEach(el => { if (el.type === 'hidden' || keep.has(el.name) || atDefault(el)) return; toDefault(el); commit(el); last = el; });
+    } finally { resetQuiet = false; }
+    if (last) commit(last);
+    resetSync(a);
+  }, true);
   /* every text field of a .g-field gets the clear cross by default (shown only while it has a value). Opt out: data-g-no-clear on the input or any ancestor.
      Readonly / disabled fields have it too, but CSS hides it while the field is not writable (a script may lift readonly later). Left alone: fields that already have an end control (password, stepper, colour, own cross), and inputs outside a .g-field. */
   function initAutoClear(i) {
@@ -1411,7 +1476,7 @@
     ['[data-g-fit]', initFit], ['input:not([type="number"]) ~ .g-input-note', initNote],
     ['dialog', initDialog],
     ['[data-g-file]', initFile], ['[data-g-number]', numSync],
-    ['[data-g-edit]', initEdit], ['[data-g-color]', initColor], ['[data-g-password]', initPassword], ['[data-g-clear-input]', initClearInput],
+    ['[data-g-edit]', initEdit], ['[data-g-color]', initColor], ['[data-g-password]', initPassword], ['[data-g-clear-input]', initClearInput], ['[data-g-reset]', initReset],
     ['.g-root input:not([type]), .g-root input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"])', initAutoClear], ['select[data-g-select]', initSelect],
     ['[data-g-menu]', initMenu], ['[data-g-peek]', initPeek], ['nav[data-g-overflow]:not([data-g-overflow="off"]), .g-root nav:not([data-g-pager], [data-g-overflow], :has(> ul[data-g-nav-auto]))', navOverflow], ['[role="tablist"]', initTabs], ['input[type="range"]', initSlider],
     ['table[data-g-selectable]', initTable], ['table', initSort], ['[data-g-more]', initMore], ['[data-g-pager]', pagerRender],
@@ -1570,9 +1635,82 @@
       if (recs.some(r => r.type === 'attributes' ? r.target.matches('.g-shell') : [...r.addedNodes, ...(auto ? r.removedNodes : [])].some(shell))) check();
     }).observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-fixed'] });
   }
+  /* A tools panel the visitor can drag: --g-shell-w on <html> (remembered per path as g-shell-side:…), and below a floor it stacks
+     like a narrow screen (html[data-g-stack], the same layout as .g-shell--stack). A page that already has .g-shell--stack is left as it is. */
+  const SHELL_FLOOR = 220;
+  const shellKey = () => 'g-shell-side:' + location.pathname;
+  function shellStored() {
+    try {
+      const v = JSON.parse(localStorage.getItem(shellKey()) || 'null');
+      if (!v || typeof v !== 'object') return null;
+      const w = +v.w;
+      return { w: w >= 100 && w <= 2000 ? Math.round(w) : 0, stack: !!v.stack };
+    } catch (e) { return null; }
+  }
+  function shellApply(v) {
+    const r = document.documentElement;
+    if (v && v.stack) r.setAttribute('data-g-stack', ''); else r.removeAttribute('data-g-stack');
+    if (v && v.w) r.style.setProperty('--g-shell-w', v.w + 'px'); else r.style.removeProperty('--g-shell-w');
+  }
+  function shellSave(v) {
+    try {
+      if (!v || (!v.w && !v.stack)) localStorage.removeItem(shellKey());
+      else localStorage.setItem(shellKey(), JSON.stringify(v.stack ? { w: v.w || 0, stack: 1 } : { w: v.w }));
+    } catch (e) {}
+  }
+  shellApply(shellStored());
+  addEventListener('g:reset', () => { try { Object.keys(localStorage).filter(k => k.indexOf('g-shell-side:') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) {} shellApply(null); });
+  document.addEventListener('g:navigate', () => shellApply(shellStored()));
+  function shellResize() {
+    const SEL = '.g-shell--tools, .g-shell[data-fixed]';
+    const narrow = window.matchMedia ? matchMedia('(max-width: 900px)') : { matches: false };
+    function one(shell) {
+      if (!shell.matches(SEL) || shell.classList.contains('g-shell--stack')) return;
+      const kids = [...shell.children].filter(n => n.nodeType === 1);
+      if (!kids.length || kids[0].tagName !== 'ASIDE' || !once(shell, 'resize')) return;
+      const h = part(attrs(el('div', 'g-shell-resize'), { role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Panel width' }));
+      shell.appendChild(h);
+      let drag = null;
+      h.addEventListener('pointerdown', e => {
+        if (e.button || narrow.matches) return;
+        const min = parseFloat(getComputedStyle(shell).getPropertyValue('--g-shell-min')) || 0;
+        const floor = Math.max(SHELL_FLOOR, min);
+        const cur = shellStored() || {};
+        const aside = shell.querySelector(':scope > aside');
+        drag = { id: e.pointerId, floor, max: Math.max(floor, shell.clientWidth - 240), last: cur.w || Math.round(aside.getBoundingClientRect().width) || 300 };
+        h.setAttribute('data-g-on', '');
+        document.documentElement.setAttribute('data-g-resize', '');
+        try { h.setPointerCapture(e.pointerId); } catch (err) {}
+        e.preventDefault();
+      });
+      h.addEventListener('pointermove', e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const x = e.clientX - shell.getBoundingClientRect().left;
+        if (x < drag.floor) shellApply({ w: drag.last, stack: 1 });
+        else { drag.last = Math.min(drag.max, Math.max(drag.floor, Math.round(x))); shellApply({ w: drag.last }); }
+      });
+      const end = e => {
+        if (!drag || (e && e.pointerId !== drag.id)) return;
+        const v = document.documentElement.hasAttribute('data-g-stack') ? { w: drag.last, stack: 1 } : { w: drag.last };
+        drag = null;
+        h.removeAttribute('data-g-on');
+        document.documentElement.removeAttribute('data-g-resize');
+        shellSave(v);
+      };
+      h.addEventListener('pointerup', end);
+      h.addEventListener('pointercancel', end);
+      h.addEventListener('dblclick', () => { shellSave(null); shellApply(null); });
+    }
+    $$(SEL).forEach(one);
+    if (window.MutationObserver) new MutationObserver(recs => recs.forEach(r => [...r.addedNodes].forEach(n => {
+      if (n.nodeType !== 1) return;
+      if (n.matches && n.matches(SEL)) one(n);
+      else if (n.querySelector) $$(SEL, n).forEach(one);
+    }))).observe(document.documentElement, { childList: true, subtree: true });
+  }
   function start() {
     addressForms();   /* first: its snapshot of <main> is the markup as it came, before anything here builds its parts */
-    fixedFrame(); fitLate(); newRows(); busyForms(); fitTables();
+    fixedFrame(); shellResize(); fitLate(); newRows(); busyForms(); fitTables();
     hints(document);   // the "?" markers take room in their elements: add them before the first paint, so nothing shifts when they would appear later
     ['pointerover', 'pointerdown', 'keydown', 'focusin', 'click'].forEach(t => { document.addEventListener(t, lazy, true); });
     requestAnimationFrame(() => {
@@ -2051,6 +2189,8 @@
    *                                <output> elements (results, put in by id) and hidden fields (put in by name). Not after a link or back / forward.
    *                                A page that works the answer out itself (a filter over what it already holds) cancels g:answer { url } on the form, which comes
    *                                before each answer, at once on every keystroke: nothing is asked, the page shows it (from the fields), the address is kept here.
+   *   reset                        <a data-g-reset href="…" data-keep="q"> (or a button) is inactive while every field except those in data-keep is at its default.
+   *                                A click puts those fields back; the kept ones stay (a search the filters narrowed). href is the way without JS.
    *   links                        a click on a link to an address of this form is followed in place. A value a script puts into a field (a tile that puts its
    *                                name into the box) and announces with `change` is a choice, an entry of its own.
    *   POST                         a <form method="post"> whose action names this page is sent in the background as well (with X-G-Fetch: 1), and its answer is
@@ -2068,7 +2208,6 @@
     const enc = v => encodeURIComponent(v);
     const dec = v => { try { return decodeURIComponent(v); } catch (_) { return v; } };
     const isText = e => e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && TEXT.test(e.type));
-    const fieldsOf = f => [...f.elements].filter(e => e.name && !e.disabled && /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !/^(submit|button|reset|image|file)$/.test(e.type));
     const radios = e => fieldsOf(form).filter(r => r.type === 'radio' && r.name === e.name);
     /* action="/section/{a}/{b}" -> { base: '/section', vars: ['a', 'b'] } (the base as the address carries it, percent-encoded); null: another site, or a {name} that is not a whole trailing segment */
     function template(f) {
@@ -2127,14 +2266,6 @@
       }));
     }
     const ready = () => (form && form.isConnected) || bind();
-    function atDefault(e) {
-      const d = e.getAttribute('data-default');   /* the server's default, when it is not the kit's (a select whose default is not its first option) */
-      if (d !== null && e.type !== 'checkbox' && e.type !== 'radio' && !e.multiple) return e.value === d;
-      if (e.type === 'checkbox') return !e.checked;
-      if (e.type === 'radio') return !e.checked || radios(e)[0] === e;
-      if (e.tagName === 'SELECT') return e.selectedIndex <= 0;
-      return e.value === '';
-    }
     /* the address of what the form holds now */
     function address() {
       const path = [], q = [];
@@ -2428,7 +2559,7 @@
     /* the field of the form an event of the page is about: one of the form, or the one a field of a copy stands for; null: not this form's */
     function ours(e) {
       const t = e.target;
-      if (applying || !t || !t.name || !ready()) return null;
+      if (applying || resetQuiet || !t || !t.name || !ready()) return null;
       if (t.form === form) return (asked = t);
       const m = copies.includes(t.form) && t.isConnected ? lead(t) : null;
       return m ? (asked = m) : null;
@@ -2552,7 +2683,7 @@
     fitTable: t => { if (t.matches(FIT_T)) { tableFit(t); fitted(t); } },   /* the columns of a table fit its box now (glass-morph.js, in the reads of an update) */
     /* for glass-morph.js: the kit's parts that run by themselves (their own animations, built and changed by the kit): not content to animate */
     morphSkip: (global.Glass && global.Glass.morphSkip ? global.Glass.morphSkip + ', ' : '') +   /* what the page set before (ads, other scripts' widgets) stays */
-      '.g-select, .g-tooltip, .g-toasts, .g-more, .g-clamp__btn, .g-ruler, .g-input-wrap, .g-busy-bar, .g-busy-lines, [data-g-pager], [data-g-file], ' +
+      '.g-select, .g-tooltip, .g-toasts, .g-more, .g-clamp__btn, .g-ruler, .g-shell-resize, .g-input-wrap, .g-busy-bar, .g-busy-lines, [data-g-pager], [data-g-file], ' +
       '[data-g-nav-auto], [data-g-liquid], [data-g-anim-loop], [data-g-anim-random], [role="alert"]',
     popover: { open(sel) { const p = popBy(sel); if (p && p.showPopover) p.showPopover(); }, close(sel) { const p = popBy(sel); if (p && p.hidePopover) p.hidePopover(); } },
     mount(sel, fn) { MOUNTS.push([sel, fn]); allMounts = ''; mount(sel, fn); }   /* for plugins such as glass-ui-liquid.js */

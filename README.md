@@ -79,7 +79,7 @@ A long part of a page marked `data-g-lazy` is laid out and painted only when it 
 
 ### [Layout](https://sanprojects.github.io/glass-ui/#layout)
 
-An app shell with a tool panel, a workspace and an inspector. The inspector uses the stronger glass; below 900 px the panels stack.
+An app shell with a tool panel, a workspace and an inspector. The inspector uses the stronger glass; below 900 px the panels stack. On `.g-shell--tools` / `[data-fixed]` the left panel is draggable: its width is kept per path (`localStorage` `g-shell-side:…`); dragged narrow it stacks the same way (`html[data-g-stack]`). Double-click the handle to reset. A page that already has `.g-shell--stack` is left as it is.
 
 <img src="docs/layout.webp" alt="Three-panel app shell" width="100%">
 
