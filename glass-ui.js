@@ -1635,27 +1635,28 @@
       if (recs.some(r => r.type === 'attributes' ? r.target.matches('.g-shell') : [...r.addedNodes, ...(auto ? r.removedNodes : [])].some(shell))) check();
     }).observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-fixed'] });
   }
-  /* A tools panel the visitor can drag: --g-shell-w on <html> (remembered per path as g-shell-side:…), and below a floor it stacks
-     like a narrow screen (html[data-g-stack], the same layout as .g-shell--stack). A page that already has .g-shell--stack is left as it is. */
-  const SHELL_FLOOR = 220;
+  /* A tools panel the visitor can drag: --g-shell-w / --g-shell-head on <html> (remembered per path as g-shell-side:…).
+     Too narrow → stacks (html[data-g-stack]); stacked, the seam is height, pulled too tall → sidebar again. A page that already has .g-shell--stack is left as it is. */
+  const SHELL_FLOOR = 220, SHELL_HEAD_MIN = 72;
   const shellKey = () => 'g-shell-side:' + location.pathname;
   function shellStored() {
     try {
       const v = JSON.parse(localStorage.getItem(shellKey()) || 'null');
       if (!v || typeof v !== 'object') return null;
-      const w = +v.w;
-      return { w: w >= 100 && w <= 2000 ? Math.round(w) : 0, stack: !!v.stack };
+      const w = +v.w, h = +v.h;
+      return { w: w >= 100 && w <= 2000 ? Math.round(w) : 0, stack: !!v.stack, h: h >= SHELL_HEAD_MIN && h <= 2000 ? Math.round(h) : 0 };
     } catch (e) { return null; }
   }
   function shellApply(v) {
     const r = document.documentElement;
     if (v && v.stack) r.setAttribute('data-g-stack', ''); else r.removeAttribute('data-g-stack');
     if (v && v.w) r.style.setProperty('--g-shell-w', v.w + 'px'); else r.style.removeProperty('--g-shell-w');
+    if (v && v.stack && v.h) r.style.setProperty('--g-shell-head', v.h + 'px'); else r.style.removeProperty('--g-shell-head');
   }
   function shellSave(v) {
     try {
       if (!v || (!v.w && !v.stack)) localStorage.removeItem(shellKey());
-      else localStorage.setItem(shellKey(), JSON.stringify(v.stack ? { w: v.w || 0, stack: 1 } : { w: v.w }));
+      else localStorage.setItem(shellKey(), JSON.stringify(v.stack ? { w: v.w || 0, stack: 1, ...(v.h ? { h: v.h } : {}) } : { w: v.w }));
     } catch (e) {}
   }
   shellApply(shellStored());
@@ -1668,7 +1669,7 @@
       if (!shell.matches(SEL) || shell.classList.contains('g-shell--stack')) return;
       const kids = [...shell.children].filter(n => n.nodeType === 1);
       if (!kids.length || kids[0].tagName !== 'ASIDE' || !once(shell, 'resize')) return;
-      const h = part(attrs(el('div', 'g-shell-resize'), { role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Panel width' }));
+      const h = part(attrs(el('div', 'g-shell-resize'), { role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Panel size' }));
       shell.appendChild(h);
       let drag = null;
       h.addEventListener('pointerdown', e => {
@@ -1677,9 +1678,10 @@
         const floor = Math.max(SHELL_FLOOR, min);
         const cur = shellStored() || {};
         const aside = shell.querySelector(':scope > aside');
-        drag = { id: e.pointerId, floor, max: Math.max(floor, shell.clientWidth - 240), last: cur.w || Math.round(aside.getBoundingClientRect().width) || 300, x: e.clientX, y: e.clientY, moved: false };
+        const stacked = document.documentElement.hasAttribute('data-g-stack');
+        drag = { id: e.pointerId, floor, max: Math.max(floor, shell.clientWidth - 240), last: cur.w || Math.round(aside.getBoundingClientRect().width) || 300, head: stacked ? (cur.h || Math.round(aside.getBoundingClientRect().height)) : (cur.h || 0), x: e.clientX, y: e.clientY, moved: false, axis: stacked ? '' : 'x' };
         h.setAttribute('data-g-on', '');
-        document.documentElement.setAttribute('data-g-resize', '');
+        document.documentElement.setAttribute('data-g-resize', stacked ? 'y' : 'x');
         try { h.setPointerCapture(e.pointerId); } catch (err) {}
         e.preventDefault();
       });
@@ -1687,8 +1689,18 @@
         if (!drag || e.pointerId !== drag.id) return;
         if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
         drag.moved = true;
-        const x = e.clientX - shell.getBoundingClientRect().left;
-        if (x < drag.floor) shellApply({ w: drag.last, stack: 1 });
+        if (!drag.axis) drag.axis = Math.abs(e.clientX - drag.x) >= Math.abs(e.clientY - drag.y) ? 'x' : 'y';
+        document.documentElement.setAttribute('data-g-resize', drag.axis);
+        const box = shell.getBoundingClientRect();
+        if (drag.axis === 'y') {
+          const cap = Math.round(box.height * .48);
+          drag.head = Math.max(SHELL_HEAD_MIN, Math.round(e.clientY - box.top));
+          if (drag.head >= cap) shellApply({ w: drag.last });
+          else shellApply({ w: drag.last, stack: 1, h: Math.min(drag.head, cap - 1) });
+          return;
+        }
+        const x = e.clientX - box.left;
+        if (x < drag.floor) shellApply({ w: drag.last, stack: 1, h: drag.head });
         else { drag.last = Math.min(drag.max, Math.max(drag.floor, Math.round(x))); shellApply({ w: drag.last }); }
       });
       const end = e => {
@@ -1697,12 +1709,13 @@
         drag = null;
         h.removeAttribute('data-g-on');
         document.documentElement.removeAttribute('data-g-resize');
-        if (!was.moved && document.documentElement.hasAttribute('data-g-stack')) {
+        const stacked = document.documentElement.hasAttribute('data-g-stack');
+        if (!was.moved && stacked) {
           const w = was.last || 300;
           shellApply({ w }); shellSave({ w });
           return;
         }
-        shellSave(document.documentElement.hasAttribute('data-g-stack') ? { w: was.last, stack: 1 } : { w: was.last });
+        shellSave(stacked ? { w: was.last, stack: 1, h: was.head } : { w: was.last });
       };
       h.addEventListener('pointerup', end);
       h.addEventListener('pointercancel', end);

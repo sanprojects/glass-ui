@@ -1450,15 +1450,16 @@ html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):has(> asid
 :is(.g-shell--tools, .g-shell:where([data-fixed])).g-shell--stack { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 :is(.g-shell--tools, .g-shell:where([data-fixed])).g-shell--stack > aside { max-height: 45dvh; }
 /* html[data-g-stack]: stacked by a drag. A 10px split row under the panel is the handle, so it can be pulled back. */
-html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 10px minmax(0, 1fr); grid-template-areas: "side" "split" "work"; }
-html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) > aside { grid-area: side; max-height: 45dvh; }
+html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--g-shell-head, auto) 10px minmax(0, 1fr); grid-template-areas: "side" "split" "work"; }
+html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) > aside { grid-area: side; max-height: var(--g-shell-head, 45dvh); min-height: 4.5rem; }
 html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) > :is(main, section) { grid-area: work; }
 .g-shell-resize { position: absolute; z-index: 4; top: 0; bottom: 0; left: var(--g-shell-side); width: 10px; margin-left: -5px; cursor: col-resize; touch-action: none; user-select: none; }
 html[data-g-stack] .g-shell-resize { grid-area: split; position: relative; inset: auto; width: auto; height: 10px; margin: 0; cursor: ns-resize; }
 .g-shell-resize::after { content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; margin-left: -.5px; background: transparent; transition: background var(--g-dur); }
 html[data-g-stack] .g-shell-resize::after { inset: 50% 30% auto; width: auto; height: 1px; margin: -.5px 0 0; background: var(--g-line); }
 @media (hover: hover) { .g-shell-resize:hover::after, .g-shell-resize[data-g-on]::after { background: var(--g-line); } }
-html[data-g-resize], html[data-g-resize] * { cursor: col-resize !important; user-select: none !important; }
+html[data-g-resize="x"], html[data-g-resize="x"] * { cursor: col-resize !important; user-select: none !important; }
+html[data-g-resize="y"], html[data-g-resize="y"] * { cursor: ns-resize !important; user-select: none !important; }
 @media (max-width: 900px) { .g-shell-resize { display: none; } }
 @media (max-width: 900px) { :is(.g-shell--tools, .g-shell:where([data-fixed])) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } :is(.g-shell--tools, .g-shell:where([data-fixed])) > aside { max-height: 45dvh; } }
 /* a shell with a workspace only (no aside): the workspace is the one row and takes the height, not an auto row that shrinks to its header (a scroll-body table showed only its header) */
