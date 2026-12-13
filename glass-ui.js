@@ -651,7 +651,7 @@
   /* ---------- Tooltip: one glass element in <body> (or the open <dialog> / popover), positioned next to the element ---------- */
   (() => {
     let tip, cur, prev, timer;
-    function host(t) { return t.closest('dialog[open], [popover]:popover-open') || document.body; }
+    function host(t) { let n; try { n = t.closest('dialog[open], [popover]:popover-open'); } catch (err) { n = t.closest('dialog[open]'); } return n || document.body; }   /* :popover-open is unknown before Safari 17 */
     function show(t) {
       if (t.getAttribute('aria-expanded') === 'true') return;   /* its menu or list is open: the tip would take the anchor-name the panel hangs on */
       clearTimeout(timer); cur = t;
@@ -1483,6 +1483,8 @@
     ['[data-g-anim-loop]', initAnimLoop], ['[data-g-anim-random]', initAnimRandom], ['[data-g-clamp]', initClamp], ['[data-g-ruler]', n => ruler(n)], ['[data-ruler]', rulerOf], ['time', initAge]
   ];
   if (!(window.CSS && CSS.supports && CSS.supports('width', 'attr(x type(<length>))'))) MOUNTS.push(['[role="progressbar"][aria-valuenow]', initRing]);
+  /* a browser that does not know a selector of the list (:has, :is, :popover-open in Safari 16, Huawei Browser) throws SyntaxError from closest()/querySelectorAll; it skips that mount instead of breaking all of them */
+  for (let i = MOUNTS.length; i--;) { try { document.createDocumentFragment().querySelector(MOUNTS[i][0]); } catch (err) { MOUNTS.splice(i, 1); } }
   /* The "?" marker (data-hint) by default on every element whose title becomes a tooltip, so the tooltip can be found. Left out where a marker
      would only get in the way: icon-only controls (their title is their name), navigation, tabs, menus, summaries, abbreviations, inline text,
      void / replaced elements (no ::before), and anything with data-no-hint or inside an element that has it. */
