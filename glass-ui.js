@@ -716,7 +716,7 @@
   }
 
   /* Long list labels and table cells end with an ellipsis (CSS); show the full text as a native tooltip only when it is cut */
-  on('mouseover', '.g-list > li > :is(span, a), td, [role="option"]', (e, l) => {
+  on('mouseover', '.g-list > li > span, .g-list > li > a, td, [role="option"]', (e, l) => {
     if (!l.title && l.scrollWidth > l.clientWidth) { l.setAttribute('data-no-hint', ''); l.title = l.textContent; }   /* a cut label is no "?" field: the tip alone */
   });
 
@@ -1762,7 +1762,9 @@
        required [data-error-required="…"]  an empty field is not an error until it is left (or the form is submitted); then "Fill in the field" (or the text) appears
                                           under it, and goes as soon as typing starts
      The message replaces the hint (a <small role="alert"> is added to the field when it has none). The browser's own bubble is not shown. */
-  const CHK = '.g-root :is(input, textarea):is([pattern], [data-g-validate], [required]):not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"])';
+  // No :is() / :not(list) here: these go to matches() and closest(), and a browser before Chrome 88 (Yandex Browser 20.85, Android 10-11 WebViews) throws
+  // SyntaxError on a selector it cannot parse, which stopped the whole handler (Sentry JAVASCRIPT-VM/VK/VN, 14-15.12.2026)
+  const CHK = ['input', 'textarea'].flatMap(t => ['[pattern]', '[data-g-validate]', '[required]'].map(a => `.g-root ${t}${a}:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"])`)).join(',');
   function chkMsg(c) {
     const f = c.closest('.g-field'); if (!f) return null;
     let m = f.querySelector(':scope > small[role="alert"]');
@@ -2740,7 +2742,7 @@
      made iOS cancel the click. Off for a page: <html data-g-touch-hover="off"> */
   (() => {
     const off = () => document.documentElement.getAttribute('data-g-touch-hover') === 'off';
-    const CLICKABLE = 'a[href], button, summary, label, select, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"], input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"])';
+    const CLICKABLE = 'a[href], button, summary, label, select, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"]';
     let zone = null, kill = false, quietTill = 0, upAt = 0;
     const chain = (el, rel) => { const a = []; for (; el && el.nodeType === 1; el = el.parentElement) if (!(rel && rel.nodeType === 1 && el.contains(rel))) a.push(el); return a; };
     const fire = (el, type, rel, e) => el.dispatchEvent(new MouseEvent(type, { bubbles: type === 'mouseover' || type === 'mouseout', cancelable: true, view: window,
