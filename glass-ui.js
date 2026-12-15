@@ -92,7 +92,7 @@
   function once(node, key) { const d = mem(node, 'done') || mem(node, 'done', {}); if (d[key]) return false; d[key] = 1; return true; }
   /* on(type, selector, fn, capture): one delegated listener on `document`; fn(event, matchedElement) runs when the target is inside `selector` */
   function on(type, sel, fn, capture) {
-    document.addEventListener(type, e => { const t = e.target, n = t.closest && t.closest(sel); if (n) fn(e, n); }, capture);
+    document.addEventListener(type, e => { const t = e.target; let n; try { n = t.closest && t.closest(sel); } catch (err) { return; } if (n) fn(e, n); }, capture);   /* a selector the browser cannot parse (:is() before Chrome 88, :has() before Safari 15.4) leaves that handler off, as mount() does, instead of a SyntaxError on every event */
   }
   function fire(el, type, detail) { el.dispatchEvent(new CustomEvent(type, { bubbles: true, detail })); }
   /* aria(el, 'expanded' | 'selected' | 'pressed' | 'current', bool) */
@@ -739,7 +739,7 @@
   /* data-g-fit on a .g-list, or on a box with lists in it (a result made of several lists): the columns are as wide as the longest text of all the rows, measured, not counted in characters
      (sets --g-text-w; follows rows that are added, removed or changed, and fonts that load late; a list that is shown later is measured when it is shown) */
   function initFit(box) {
-    const sel = (box.classList.contains('g-list') ? ':scope > li' : '.g-list > li') + ':not(.g-morph-ghost) > :is(span, a)';   /* a row that fades out (Glass.morph) is not measured */
+    const row = (box.classList.contains('g-list') ? ':scope > li' : '.g-list > li') + ':not(.g-morph-ghost) > ', sel = row + 'span, ' + row + 'a';   /* a row that fades out (Glass.morph) is not measured */
     let ro = null;
     const fit = () => {
       const w = textWidth($$(sel, box)), v = (Math.ceil(w) + 1) + 'px';
@@ -1561,7 +1561,7 @@
      One that is wider than its box is cut the fair way (one that fits keeps the proportions of its columns): a column that needs less than its equal share keeps all of its width (an address, a count, a flag),
      the room that is left is shared between the wide columns (a URL, a title) in proportion to the width they ask for, and what does not fit ends with an ellipsis.
      It is a <colgroup> with percentages and table-layout: fixed, so it follows the box; it is made again when the box is resized, rows come or go, the fonts load. */
-  const FIT_T = '.g-root table:not([data-scroll-body], [data-no-fit], [data-wrap])';
+  const FIT_T = '.g-root table:not([data-scroll-body]):not([data-no-fit]):not([data-wrap])';
   function tableFit(t) {
     if (!t.isConnected || !t.parentElement || !t.tBodies[0] || t.closest('[data-no-fit], [data-wrap]')) return;
     /* the cells of a row that the table lays out: not the ghosts of cells that go (glass-morph puts them in the row, out of the flow, while they fade) */
