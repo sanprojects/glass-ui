@@ -917,6 +917,8 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
  * and stands on the middle line of the container. It has no margin of its own: the space round it is the container's gap (--g-gap), as for a field.
  * Set the limits on the element: <div data-fluid style="--g-fluid-min: 12rem; --g-fluid-max: 24rem">. A square element (icon tile, canvas) keeps its shape with aspect-ratio. */
 :where(:is(.g-root,[role="listbox"]) [data-fluid]) { box-sizing: border-box; width: 100%; min-width: min(var(--g-fluid-min, 10rem), 100%); max-width: var(--g-fluid-max, 20rem); margin-block: 0; margin-inline: auto; align-self: center; justify-self: center; }
+/* In a tools panel stacked over the work area (html[data-g-stack]) the panel has a height of its own (--g-shell-head, dragged by the visitor, or 45dvh at most): a square element must not be taller than the panel, so its width stops there too. */
+html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])) > aside [data-fluid] { --g-fluid-room: calc(var(--g-shell-head, 45dvh) - 2 * var(--g-pad)); max-width: min(var(--g-fluid-max, 20rem), var(--g-fluid-room)); min-width: min(var(--g-fluid-min, 10rem), 100%, var(--g-fluid-room)); }
 :where(:is(.g-root,[role="listbox"]) a:has(> article) > article) { height: 100%; cursor: pointer; transition: transform var(--g-dur-md) var(--g-ease), background var(--g-dur); }
 @media (hover: hover) { :where(:is(.g-root,[role="listbox"]) a:has(> article):hover > article) { transform: translateY(-3px); background: var(--g-fill-strong); } }
 :where(:is(.g-root,[role="listbox"]) a:has(> article)[data-g-hover] > article) { transform: translateY(-3px); background: var(--g-fill-strong); }
