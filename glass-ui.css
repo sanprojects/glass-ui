@@ -910,6 +910,13 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 :where([data-grid] > [data-rows="2"]) { grid-row: span 2; } :where([data-grid] > [data-rows="3"]) { grid-row: span 3; }
 @container (min-width: 440px) { :where([data-grid] > [data-span="2"]) { grid-column: span 2; } }
 @container (min-width: 640px) { :where([data-grid] > [data-span="3"]) { grid-column: span 3; } }
+
+/* ---------- Fluid: <figure data-fluid> ----------
+ * Any element that should fill the width of its container the way a field does, and still keep a sensible size: a picture, a chart, a card in a side panel.
+ * It takes 100% of the container, never narrower than --g-fluid-min (10rem) and never wider than --g-fluid-max (20rem, so on a phone it does not run across the whole screen),
+ * and stands on the middle line of the container. It has no margin of its own: the space round it is the container's gap (--g-gap), as for a field.
+ * Set the limits on the element: <div data-fluid style="--g-fluid-min: 12rem; --g-fluid-max: 24rem">. A square element (icon tile, canvas) keeps its shape with aspect-ratio. */
+:where(:is(.g-root,[role="listbox"]) [data-fluid]) { box-sizing: border-box; width: 100%; min-width: min(var(--g-fluid-min, 10rem), 100%); max-width: var(--g-fluid-max, 20rem); margin-block: 0; margin-inline: auto; align-self: center; justify-self: center; }
 :where(:is(.g-root,[role="listbox"]) a:has(> article) > article) { height: 100%; cursor: pointer; transition: transform var(--g-dur-md) var(--g-ease), background var(--g-dur); }
 @media (hover: hover) { :where(:is(.g-root,[role="listbox"]) a:has(> article):hover > article) { transform: translateY(-3px); background: var(--g-fill-strong); } }
 :where(:is(.g-root,[role="listbox"]) a:has(> article)[data-g-hover] > article) { transform: translateY(-3px); background: var(--g-fill-strong); }
