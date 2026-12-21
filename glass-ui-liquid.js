@@ -4,6 +4,7 @@
  */
 (function (G) {
   'use strict';
+  if (!G || !G.scene) return;   /* an older glass-ui.js (a tab or cache that holds the page of another build) has no Glass.scene: no background, no error */
   /* Liquid background (WebGL, very slow, pauses when hidden) ----------
    * <div class="g-liquid" data-g-liquid data-speed="0.012"><i></i><i></i><i></i><i></i></div>
    * Own palette: data-colors="#dark,#mid,#light,#accent" and data-light="#highlight" (see .g-liquid--gold).
