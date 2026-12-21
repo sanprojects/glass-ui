@@ -651,6 +651,7 @@
   /* ---------- Tooltip: one glass element in <body> (or the open <dialog> / popover), positioned next to the element ---------- */
   (() => {
     let tip, cur, prev, timer;
+    function popOpen(el) { try { return el.matches(':popover-open'); } catch (err) { return false; } }   /* a browser with showPopover/hidePopover (a polyfill, Iron/Chrome 109) but no :popover-open throws SyntaxError from matches() */
     function host(t) { let n; try { n = t.closest('dialog[open], [popover]:popover-open'); } catch (err) { n = t.closest('dialog[open]'); } return n || document.body; }   /* :popover-open is unknown before Safari 17 */
     function show(t) {
       if (t.getAttribute('aria-expanded') === 'true') return;   /* its menu or list is open: the tip would take the anchor-name the panel hangs on */
@@ -661,7 +662,7 @@
       tip.setAttribute('data-pos', t.getAttribute('data-tip-position') === 'bottom' ? 'bottom' : 'top');   // CSS flips it when there is no room
       if (prev !== t) { if (prev) drop(prev); kept.set(t, list(t.style.getPropertyValue('anchor-name'))); }
       name(t); prev = t; watch.disconnect(); watch.observe(t, { attributes: true, attributeFilter: ['aria-selected', 'aria-current', 'aria-pressed', 'class'] });
-      if (tip.showPopover && !tip.matches(':popover-open')) tip.showPopover();
+      if (tip.showPopover && !popOpen(tip)) tip.showPopover();
     }
     /* the tip adds its name to the element's own (a selected tab keeps --g-tab, its pill hangs on it). Clicking the tab under the pointer makes it selected
        while the tip is still up: the names are read again then, or the inline --g-tip alone would cut the pill loose from the tab. */
@@ -676,7 +677,7 @@
     const kept = new WeakMap(), list = s => (s || '').split(',').map(n => n.trim()).filter(n => n && n !== 'none' && n !== '--g-tip');
     function drop(t) { t.removeAttribute('data-g-tipping'); const own = kept.get(t); if (own && own.length) t.style.setProperty('anchor-name', own.join(', ')); else t.style.removeProperty('anchor-name'); }   /* the tip leaves: the names others set inline come back */
     const watch = new MutationObserver(() => { if (prev) name(prev); });   /* prev keeps the name after the tip is hidden (it fades out on it), so it is watched until the next tip */
-    function hide() { if (!tip) return; if (cur) cur.removeAttribute('aria-describedby'); cur = null; if (tip.hidePopover && tip.matches(':popover-open')) tip.hidePopover(); }
+    function hide() { if (!tip) return; if (cur) cur.removeAttribute('aria-describedby'); cur = null; if (tip.hidePopover && popOpen(tip)) tip.hidePopover(); }
     /* <button title="Duplicate project">: the native title of any element inside .g-root is taken over (moved to data-g-tip, so the browser does not show its own tip).
        Icon-only elements keep their accessible name through aria-label. Without JS the native title still works. */
     const SEL = '.g-root [title], [data-g-tip]';
