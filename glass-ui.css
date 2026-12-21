@@ -797,7 +797,7 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 [role="tabpanel"] { transition: transform var(--g-dur-md) var(--g-ease); }
 @starting-style { [role="tabpanel"] { transform: translateY(6px); } }
 /* the panels of a tablist are one scroll box without a scrollbar (glass-ui.js trackOf): a tab scrolls to its panel, a swipe to its tab; as high as the highest panel */
-.g-tabtrack { position: relative; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.g-tabtrack { position: relative; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .g-tabtrack::-webkit-scrollbar { display: none; }
 .g-tabtrack > [data-g-off] { content-visibility: hidden; }   /* the script sets it on a panel that has slid out of sight: not styled, not laid out, not painted (the script keeps its height in contain-intrinsic-block-size) */
 .g-tabtrack > [role="tabpanel"] { flex: 0 0 100%; min-width: 0; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; transition: none; }
@@ -1444,14 +1444,14 @@ button:is([data-hint], :where(.g-field[title]:not([data-no-hint], [data-no-hint]
 /* The panel is 300px, or --g-shell-min when a page needs more (a row of fixed cells: set --g-shell-min on the shell to their width plus the panel's padding).
    --g-shell-w (on <html>, from a drag, remembered per path) overrides it. */
 :is(.g-shell--tools, .g-shell:where([data-fixed])) { --g-shell-side: var(--g-shell-w, max(300px, var(--g-shell-min, 0px))); grid-template-columns: var(--g-shell-side) minmax(0, 1fr); gap: 0; flex: 1 1 0; min-height: 0; }
-:is(.g-shell--tools, .g-shell:where([data-fixed])) > aside, :is(.g-shell--tools, .g-shell:where([data-fixed])) > :is(main, section) { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+:is(.g-shell--tools, .g-shell:where([data-fixed])) > aside, :is(.g-shell--tools, .g-shell:where([data-fixed])) > :is(main, section) { min-height: 0; overflow: auto; }   /* no overscroll-behavior: `contain` makes Chrome on macOS bounce an inner scroller that has nothing to scroll, and stops the two-finger back swipe over it */
 .g-shell:is(.g-shell--tools, :where([data-fixed])) > aside { gap: var(--g-gap); }
 :is(.g-shell--tools, .g-shell:where([data-fixed])):not(:has(> aside)) { grid-template-columns: minmax(0, 1fr); }   /* a workspace alone (a table on the whole width): no empty column for the panel */
 :is(.g-shell--tools, .g-shell:where([data-fixed])) > :is(main, section) { display: flex; flex-direction: column; gap: var(--g-gap); place-items: initial; align-content: normal; }
 :is(.g-shell--tools, .g-shell:where([data-fixed])) > :is(main, section) > article { flex: none; }   /* a card is clipped (overflow: hidden), so in a column it would shrink to its padding and cut its own text; the workspace scrolls instead */
 :is(.g-shell--tools, .g-shell:where([data-fixed])) > aside:last-child { background: var(--g-fill); }
 /* A second panel on the right: any element with data-g-aside after the workspace (a script's widget, or an <aside data-g-aside>), as wide as the left one (the same --g-shell-side, so a page that widens the first widens both). It is a panel like the left one; while it is hidden it takes no column. A page that shows it adds the width to --g-page-extra, so the workspace keeps its size. Under 900px it stacks like the panel. */
-:is(.g-shell--tools, .g-shell:where([data-fixed])):has(> aside) > [data-g-aside]:not([hidden]) { display: flex; flex-direction: column; gap: var(--g-gap); min-width: 0; min-height: 0; padding: var(--g-pad); overflow: auto; overscroll-behavior: contain; background: var(--g-fill); box-sizing: border-box; }
+:is(.g-shell--tools, .g-shell:where([data-fixed])):has(> aside) > [data-g-aside]:not([hidden]) { display: flex; flex-direction: column; gap: var(--g-gap); min-width: 0; min-height: 0; padding: var(--g-pad); overflow: auto; background: var(--g-fill); box-sizing: border-box; }
 :is(.g-shell--tools, .g-shell:where([data-fixed])):has(> aside):has(> :is(main, section) ~ [data-g-aside]:not([hidden])) { grid-template-columns: var(--g-shell-side) minmax(0, 1fr) var(--g-shell-side); }
 @media (max-width: 900px) { :is(.g-shell--tools, .g-shell:where([data-fixed])):has(> aside):has(> :is(main, section) ~ [data-g-aside]:not([hidden])) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; } }
 html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):has(> aside):has(> :is(main, section) ~ [data-g-aside]:not([hidden])) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
