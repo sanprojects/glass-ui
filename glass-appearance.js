@@ -28,7 +28,7 @@
     var key=c?'custom:'+c.id:k;
     scene.setAttribute('data-scene', k); scene.style.backgroundImage=c?'url("'+c.src+'")':'';
     Array.prototype.forEach.call(chips.querySelectorAll('.sw-btn'), function(b){ b.setAttribute('aria-pressed', keyOf(b)===key ? 'true':'false'); });
-    if(!quiet) store('g-bg-scene', key); }); }
+    if(!quiet) store('g-bg-scene', key); if(skinTab()) applyColours(); }); }   /* a host's theme has its own ground only behind the default scene */
   function pick(row, btn){ Array.prototype.forEach.call(row.querySelectorAll('.sw-btn'), function(b){ b.setAttribute('aria-pressed','false'); b.classList.remove('is-active'); }); if (btn.tagName==='BUTTON') btn.setAttribute('aria-pressed','true'); else btn.classList.add('is-active'); }
   /* background */
   chips.addEventListener('click', function(e){ var b=e.target.closest('.sw-btn'); if(!b) return;
@@ -63,10 +63,16 @@
   function liquidPalette(hex,light){ var o=hexToOk(hex), L=o[0], C=Math.min(o[1],.2)*TONE.c, H=o[2], k=function(v,a,b){ return Math.max(a,Math.min(b,v)); }, u=function(v){ return Math.min(.95,v+TONE.l); };
     if (light) return [okToHex(k(.74+.2*L,.8,.95),C*.45,H), okToHex(k(.76+.14*L,.8,.9),C*.75,H), okToHex(k(.83+.12*L,.86,.95),C*.6,H+28), okToHex(k(.8+.14*L,.84,.94),C*.6,H-28), okToHex(k(.82+.12*L,.85,.94),C*.6,H+14)];   /* the light theme: pale colours, the ground nearly white (the tone lifts only the dark theme) */
     return [okToHex(Math.min(.6,k(L*.38,.13,.3)+TONE.g),C*.6,H), okToHex(u(k(L,.46,.74)),C,H), okToHex(u(k(L+.1,.56,.86)),C*.9,H+28), okToHex(u(k(L+.03,.5,.78)),C*.85,H-28), okToHex(u(k(L+.07,.52,.82)),C*.9,H+14)]; }
-  /* accent */
-  function setAccent(hex,keep){ if(!keep) store('g-accent',hex); var rgb=hexToRgb(hex), lift=rgb.map(function(v){ return v+(255-v)*0.2; });
+  /* the tab of the host's own theme that is on (data-skin), or null */
+  function skinTab(){ var s=document.documentElement.getAttribute('data-skin'); return s&&/^[\w-]+$/.test(s) ? document.querySelector('#themeTabs [data-skin="'+s+'"]') : null; }
+  function skinData(n){ var b=skinTab(); return b&&b.getAttribute(n); }
+  /* accent. In a host's theme with data-accent the default accent is the theme's own, from its css: nothing inline then */
+  function plainAccent(){ root.removeProperty('--g-accent'); root.removeProperty('--g-accent-hover'); }
+  function setAccent(hex,keep){ if(!keep) store('g-accent',hex);
+    if (skinData('data-accent') && hex.toLowerCase()===DEF_ACC.toLowerCase()) { plainAccent(); return; }
+    var rgb=hexToRgb(hex), lift=rgb.map(function(v){ return v+(255-v)*0.2; });
     root.setProperty('--g-accent',hex); root.setProperty('--g-accent-hover',rgbToHex(lift[0],lift[1],lift[2])); }
-  var accRow=$('accentRow');
+  var accRow=$('accentRow'), DEF_ACC=accRow.querySelector('button').getAttribute('data-accent');
   Array.prototype.forEach.call(accRow.querySelectorAll('button.sw-btn'), function(b){ b.addEventListener('click', function(){ pick(accRow,b); setAccent(b.getAttribute('data-accent')); }); });
   $('accentCustom').addEventListener('input', function(e){ pick(accRow, e.target.parentNode); setAccent(e.target.value); });
   /* background colour: the palette is worked out when a colour is picked and saved (g-palette), and the host page's first script puts it on the page,
@@ -95,9 +101,14 @@
   toneImage();
   var curPal=paletteOf(DEFAULT);
   /* the ground of the chosen theme (data-colors of its tab, five colours): it stands in for the default colour only, a colour the visitor picked wins */
-  function skinColours(){ var s=document.documentElement.getAttribute('data-skin'), b=s&&document.querySelector('#themeTabs [data-skin="'+s+'"]'), c=((b&&b.getAttribute('data-colors'))||'').split(',');
-    return c.length===5 && (!curId||curId==='b:'+DEFAULT) ? c : null; }
+  function skinColours(){ var c=(skinData('data-colors')||'').split(',');
+    return c.length===5 && (!curId||curId==='b:'+DEFAULT) && scene.getAttribute('data-scene')===DEF_SCENE ? c : null; }   /* behind the default scene only: Aurora or Liquid of one flat colour would show nothing */
+  /* the first swatch of each colour row is the default: in a host's theme it wears the theme's own colour */
+  function skinSwatches(){ [[accRow,'data-accent'],[liqRow,'data-colors']].forEach(function(r){ var b=r[0].querySelector('button'), own=(skinData(r[1])||'').split(',')[0];
+      if (!b._sw) b._sw=[b.style.getPropertyValue('--sw'),b.getAttribute('aria-label')];
+      b.style.setProperty('--sw',own||b._sw[0]); b.setAttribute('aria-label',own?'Theme colour':b._sw[1]); b.title=b.getAttribute('aria-label'); }); }
   function applyColours(){ var P=curPal, api=liqApi(), t=isLight()?1:0, own=skinColours(), g=own||P.g[t]||P.g[0], dd=t&&P.dl?P.dl:P.d;   /* a palette saved with one theme only still reads */
+    if (!curId||curId==='b:'+DEFAULT) liqRow.querySelector('button').setAttribute('aria-pressed', own||!skinData('data-colors') ? 'true':'false');
     g.forEach(function(c,i){ scene.style.setProperty(GRAD[i],c); });
     if (dd){ scene.style.setProperty('--sd0',dd[0]); scene.style.setProperty('--sd1',dd[1]); }
     if (Glass.dayLift) Glass.dayLift(t?.55:0);   /* the day cycle is lightened in the light theme */
@@ -108,6 +119,7 @@
   function setColour(P,id,keep){ curPal=P; curId=id; applyColours();
     if (keep) return;   /* restoring the saved colour: neither saved again nor does it switch the background */
     store('g-palette',JSON.stringify(P)); store('g-colour',id);
+    if (id==='b:'+DEFAULT && skinData('data-colors')) { setScene(DEF_SCENE); return; }   /* the theme's own ground lives behind the default scene */
     var s=scene.getAttribute('data-scene'), chip=chips.querySelector('[data-scene="'+s+'"]'); if (s!=='liquid' && s!=='gradient' && s!=='duo' && !(chip && chip.hasAttribute('data-tinted'))) setScene('liquid'); }   /* a chip with data-tinted is a background that draws itself from --sc0..--sc4: a picked colour keeps it */
   function paletteFor(id){ var v=id&&id.slice(2); return id&&id.indexOf('b:')===0?presetPalette(v):id&&id.indexOf('c:')===0?paletteOf(v):paletteOf(DEFAULT); }
   (window.Glass=window.Glass||{}).tone=function(t){ if (t){ ['c','l','g'].forEach(function(n){ if (typeof t[n]==='number') TONE[n]=t[n]; }); store('g-tone',JSON.stringify(TONE));
@@ -115,12 +127,21 @@
   var liqRow=$('liquidRow'), presetOf=function(b){ return b.getAttribute('data-color')||b.getAttribute('data-hue'); };
   Array.prototype.forEach.call(liqRow.querySelectorAll('button.sw-btn'), function(b){ b.addEventListener('click', function(){ pick(liqRow,b); setColour(presetPalette(presetOf(b)),'b:'+presetOf(b)); }); });
   $('liquidCustom').addEventListener('input', function(e){ pick(liqRow, e.target.parentNode); setColour(paletteOf(e.target.value),'c:'+e.target.value); });
+  /* the opacity slider on a theme change: a host's theme with data-fill has a scale and a saved value of its own */
+  var br, fr, fillQuiet=false, FILL=['--g-fill','--g-fill-strong','--g-fill-hover','--g-fill-selected'];
+  function applyFill(){ if (!fr) return;   /* the saved theme is restored before the sliders are */
+    var own=skinData('data-fill'), v=own?load('g-fill:'+skinTab().getAttribute('data-skin'))||own:load('g-fill');
+    if (!fr._max) fr._max=fr.max;
+    fr.max=own?100:fr._max; fr.value=v||10; FILL.concat('--g-opacity').forEach(function(p){ root.removeProperty(p); });
+    fillQuiet=true; fr.dispatchEvent(new Event('input',{bubbles:true})); fillQuiet=false;
+    if (!own&&!v) FILL.forEach(function(p){ root.removeProperty(p); }); }
   /* theme: the tabs of #themeTabs (Dark, Light) set Glass.setTheme and keep it (g-theme); the host page's first script sets data-theme from it before the first paint.
-     A host adds themes of its own as further tabs: data-skin="name" (put on <html> as data-skin, the host's css hangs on it; kept as g-skin), data-base="light" or "dark" (the kit theme under it) and data-colors (its ground, see skinColours) */
+     A host adds themes of its own as further tabs: data-skin="name" (put on <html> as data-skin, the host's css hangs on it; kept as g-skin), data-base="light" or "dark" (the kit theme under it), data-colors (its ground, see skinColours),
+     data-accent (its default accent, the value its css gives --g-accent) and data-fill (its default glass opacity, 0-100: the slider then sets --g-opacity, 0..1, for the host's css to use, and is kept as g-fill:<skin>) */
   var THEMES=['dark','light'], themeTabs=$('themeTabs');
   if (themeTabs){ themeTabs.addEventListener('g:tabchange', function(e){ var b=themeTabs.children[e.detail.index], skin=b.getAttribute('data-skin')||'', base=skin?b.getAttribute('data-base')||'dark':THEMES[e.detail.index], html=document.documentElement;
     if (skin) html.setAttribute('data-skin',skin); else html.removeAttribute('data-skin');   /* before setTheme: g:themechange reads it */
-    Glass.setTheme(base); store('g-theme',base); store('g-skin',skin); applyColours(); }); }
+    Glass.setTheme(base); store('g-theme',base); store('g-skin',skin); applyColours(); skinSwatches(); var a=load('g-accent'); if (/^#[0-9a-f]{6}$/i.test(a||'')) setAccent(a,true); else plainAccent(); applyFill(); }); }
   document.addEventListener('g:themechange', function(){ applyColours(); });
   (function(){ var v=load('g-theme'), s=load('g-skin'), b=themeTabs&&themeTabs.children, own=b&&s&&/^[\w-]+$/.test(s)&&themeTabs.querySelector('[data-skin="'+s+'"]');
     if (own||v==='light'){ if (!own) Glass.setTheme('light'); if (b){ b[0].removeAttribute('aria-selected'); (own||b[1]).click(); } } })();
@@ -137,12 +158,14 @@
     if (i===REAL && !restoring && !curPal.day){ var b=liqRow.querySelector('[data-hue="day"]'); if (b){ pick(liqRow,b); setColour(presetPalette('day'),'b:day'); } } });   /* real time shows only in the day-cycle colours */
   (function(){ var v=load('g-speed2'), i=v===null?CALM:+v; if(i!==CALM&&i>=0&&i<SPEEDS.length){ restoring=true; document.querySelectorAll('#speedTabs > *')[i].click(); restoring=false; } })();   /* restore the saved speed */
   /* glass */
-  var br=$('blurRange'), fr=$('fillRange');
+  br=$('blurRange'); fr=$('fillRange');
   function setBlur(v){ root.setProperty('--g-blur','blur('+v+'px) saturate(180%)'); $('blurOut').textContent=v+' px'; }
   function setFill(v){ var a=v/100; root.setProperty('--g-fill','rgba(255,255,255,'+a+')'); root.setProperty('--g-fill-strong','rgba(255,255,255,'+(a*1.5).toFixed(3)+')'); root.setProperty('--g-fill-hover','rgba(255,255,255,'+(a*1.4).toFixed(3)+')'); root.setProperty('--g-fill-selected','rgba(255,255,255,'+(a*2).toFixed(3)+')'); $('fillOut').textContent=v+'%'; }
-  br.addEventListener('input', function(){ setBlur(br.value); store('g-blur',br.value); }); fr.addEventListener('input', function(){ setFill(fr.value); store('g-fill',fr.value); });
+  function setOpacity(v){ if (+v>=100) root.removeProperty('--g-opacity'); else root.setProperty('--g-opacity',v/100); $('fillOut').textContent=v+'%'; }
+  br.addEventListener('input', function(){ setBlur(br.value); store('g-blur',br.value); }); fr.addEventListener('input', function(){ if (skinData('data-fill')) { setOpacity(fr.value); if (!fillQuiet) store('g-fill:'+skinTab().getAttribute('data-skin'),fr.value); } else { setFill(fr.value); if (!fillQuiet) store('g-fill',fr.value); } });
   var savedBlur=load('g-blur'), savedFill=load('g-fill');
-  if(savedBlur){ br.value=savedBlur; setBlur(savedBlur); } if(savedFill){ fr.value=savedFill; setFill(savedFill); }
+  if(savedBlur){ br.value=savedBlur; setBlur(savedBlur); } if(savedFill&&!skinData('data-fill')){ fr.value=savedFill; setFill(savedFill); }
+  if(skinData('data-fill')) applyFill();
   /* reset */
   $('ctlReset').addEventListener('click', function(){
     bgIn.value=''; bgIn.dispatchEvent(new Event('change')); bgIn.removeAttribute('aria-invalid'); customs=[]; Array.prototype.forEach.call(chips.querySelectorAll('[data-id]'), function(b){ b.remove(); }); store('g-bg-custom','[]'); setScene(DEF_SCENE); if (themeTabs) themeTabs.children[0].click(); setAccent('#0071E3'); pick(accRow, accRow.querySelector('button')); pick(liqRow, liqRow.querySelector('button'));
