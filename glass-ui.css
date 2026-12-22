@@ -249,7 +249,7 @@
 :is(.g-glass, .g-shell) :is(button, article, blockquote, figure, [role="group"], data, [role="tablist"], .g-toast) { backdrop-filter: none; }
 
 @supports not (backdrop-filter: blur(1px)) {
-  .g-glass, :where(:is(.g-root,[role="listbox"]) :is(article, nav, dialog, figure:has(> table), [popover])), .g-toast, [role="menu"], [role="listbox"] { background: rgba(40,48,70,.82); }
+  .g-glass, :where(:is(.g-root,[role="listbox"]) :is(article, nav, dialog, figure:has(> table), [popover])), .g-toast, [role="menu"], [role="listbox"] { background: var(--g-fill-solid, rgba(40,48,70,.82)); }
 }
 
 /* ---------- Liquid background (CSS blobs as fallback; glass-ui.js upgrades it to a slow WebGL liquid) ---------- */
@@ -621,7 +621,7 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 [role="menu"]:not([popover]) { display: none; }
 [role="menu"], [role="listbox"] {
   position: fixed; inset: auto; margin: var(--g-gap-inner) 0; box-sizing: border-box; overflow: auto; padding: var(--g-gap-inner); border: 0; border-radius: var(--g-radius-field);
-  background: linear-gradient(var(--g-fill-strong), var(--g-fill-strong)), rgba(0,0,0,.2);
+  background: linear-gradient(var(--g-fill-strong), var(--g-fill-strong)), var(--g-fill-under, rgba(0,0,0,.2));
   position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;   /* below the trigger, flips above it when there is no room */
   transform: translateY(-6px) scale(.98); pointer-events: none;   /* glass is never faded (an opacity < 1 makes a backdrop root: the blur breaks while it runs): the panel moves in, and closes at once */
 }

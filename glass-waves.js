@@ -22,8 +22,9 @@
 		' c=mix(c,uC[3],smoothstep(.5,.95,r.x)*.35);\n' +
 		' float k=3.4,d=abs(fract(n*k)-.5)/k,e=.004,gr=length(vec2(fbm(p+2.5*r+vec2(e,0.))-n,fbm(p+2.5*r+vec2(0.,e))-n))/e*1.5/540.+3e-3,ds=d/gr;\n' +
 		' float g=exp(-ds*.1)*.25+exp(-ds*.3)*.45+exp(-ds*.9)*.5;g=min(g,.8);\n' +
-		' c+=mix(uC[4],vec3(1.),.3)*g*(.4+.6*smoothstep(.1,.6,m));\n' +
-		' c*=1.-.3*dot(uv-.5,uv-.5)*2.;\n' +
+		/* on a pale ground (the light theme) added light burns out to white and the dark edges look dirty: the lines only fade towards white there, and there is no vignette */
+		' if(dot(uC[0],vec3(1./3.))>.6)c=mix(c,vec3(1.),g*.7);\n' +
+		' else{c+=mix(uC[4],vec3(1.),.3)*g*(.4+.6*smoothstep(.1,.6,m));c*=1.-.3*dot(uv-.5,uv-.5)*2.;}\n' +
 		' c+=(h(gl_FragCoord.xy+uT)-.5)/255.;\n' +
 		' o=vec4(c,1.);}';
 

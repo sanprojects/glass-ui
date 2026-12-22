@@ -235,7 +235,7 @@
     }
     window.addEventListener('pageswap', keep); window.addEventListener('pagehide', keep);
     new MutationObserver(still).observe(host, { attributes: true, attributeFilter: ['style', 'data-scene', 'data-day'] });
-    new MutationObserver(still).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    new MutationObserver(still).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-skin'] });
     if (window.IntersectionObserver) new IntersectionObserver(function (e) { visible = e[0].isIntersecting; }).observe(host);
     var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(still, 200); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden && visible) still(); });   /* see the liquid above */
@@ -349,7 +349,7 @@
     }
     function soon() { cancelAnimationFrame(qt); qt = requestAnimationFrame(run); }   /* after the scene has taken a change in */
     new MutationObserver(soon).observe(host, { attributes: true, attributeFilter: ['style', 'data-scene'] });
-    new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-skin'] });
     window.addEventListener('resize', soon); document.addEventListener('visibilitychange', soon);
     setInterval(run, 1000);
     run();

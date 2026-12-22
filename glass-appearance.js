@@ -61,7 +61,7 @@
     return rgbToHex(gam(L),gam(L),gam(L)); }
   /* the blobs of a picked colour (the fifth is for the gradient): a dark (or pale) ground, the colour itself and its two analogous neighbours 28 degrees either side; the picked lightness sets how light the whole field is */
   function liquidPalette(hex,light){ var o=hexToOk(hex), L=o[0], C=Math.min(o[1],.2)*TONE.c, H=o[2], k=function(v,a,b){ return Math.max(a,Math.min(b,v)); }, u=function(v){ return Math.min(.95,v+TONE.l); };
-    if (light) return [okToHex(k(.74+.2*L,.8,.95),C*.45,H), okToHex(k(.6+.25*L,.7,.9),C*.7,H), okToHex(k(.8+.15*L,.86,.96),C*.5,H+28), okToHex(k(.66+.22*L,.76,.92),C*.55,H-28), okToHex(k(.72+.2*L,.8,.94),C*.6,H+14)];   /* the light theme: pale colours, the ground nearly white (the tone lifts only the dark theme) */
+    if (light) return [okToHex(k(.74+.2*L,.8,.95),C*.45,H), okToHex(k(.76+.14*L,.8,.9),C*.75,H), okToHex(k(.83+.12*L,.86,.95),C*.6,H+28), okToHex(k(.8+.14*L,.84,.94),C*.6,H-28), okToHex(k(.82+.12*L,.85,.94),C*.6,H+14)];   /* the light theme: pale colours, the ground nearly white (the tone lifts only the dark theme) */
     return [okToHex(Math.min(.6,k(L*.38,.13,.3)+TONE.g),C*.6,H), okToHex(u(k(L,.46,.74)),C,H), okToHex(u(k(L+.1,.56,.86)),C*.9,H+28), okToHex(u(k(L+.03,.5,.78)),C*.85,H-28), okToHex(u(k(L+.07,.52,.82)),C*.9,H+14)]; }
   /* accent */
   function setAccent(hex,keep){ if(!keep) store('g-accent',hex); var rgb=hexToRgb(hex), lift=rgb.map(function(v){ return v+(255-v)*0.2; });
@@ -94,13 +94,16 @@
   function toneImage(){ var c=TONE.c, l=TONE.l, g=TONE.g; scene.style.setProperty('--g-scene-tone', c>=.999&&!l&&!g ? 'none' : 'saturate('+c.toFixed(3)+') contrast('+(1-g*.5).toFixed(3)+') brightness('+(1+l*.4).toFixed(3)+')'); }
   toneImage();
   var curPal=paletteOf(DEFAULT);
-  function applyColours(){ var P=curPal, api=liqApi(), t=isLight()?1:0, g=P.g[t]||P.g[0], dd=t&&P.dl?P.dl:P.d;   /* a palette saved with one theme only still reads */
+  /* the ground of the chosen theme (data-colors of its tab, five colours): it stands in for the default colour only, a colour the visitor picked wins */
+  function skinColours(){ var s=document.documentElement.getAttribute('data-skin'), b=s&&document.querySelector('#themeTabs [data-skin="'+s+'"]'), c=((b&&b.getAttribute('data-colors'))||'').split(',');
+    return c.length===5 && (!curId||curId==='b:'+DEFAULT) ? c : null; }
+  function applyColours(){ var P=curPal, api=liqApi(), t=isLight()?1:0, own=skinColours(), g=own||P.g[t]||P.g[0], dd=t&&P.dl?P.dl:P.d;   /* a palette saved with one theme only still reads */
     g.forEach(function(c,i){ scene.style.setProperty(GRAD[i],c); });
     if (dd){ scene.style.setProperty('--sd0',dd[0]); scene.style.setProperty('--sd1',dd[1]); }
     if (Glass.dayLift) Glass.dayLift(t?.55:0);   /* the day cycle is lightened in the light theme */
     if (P.day && Glass.dayKeys) Glass.dayKeys(dayTone);   /* the day cycle takes the same tone as every picked colour */
     if (P.day) scene.setAttribute('data-day',''); else scene.removeAttribute('data-day');   /* the gradient and the plain gradient follow the day cycle too */
-    if (api){ if (P.day) api.setDay(true); else api.setColors(P.q[t]||P.q[0],P.lt[t]||P.lt[0]); } }
+    if (api){ if (P.day) api.setDay(true); else api.setColors(own?own.slice(0,4):P.q[t]||P.q[0],P.lt[t]||P.lt[0]); } }
   var curId=null;
   function setColour(P,id,keep){ curPal=P; curId=id; applyColours();
     if (keep) return;   /* restoring the saved colour: neither saved again nor does it switch the background */
@@ -112,11 +115,15 @@
   var liqRow=$('liquidRow'), presetOf=function(b){ return b.getAttribute('data-color')||b.getAttribute('data-hue'); };
   Array.prototype.forEach.call(liqRow.querySelectorAll('button.sw-btn'), function(b){ b.addEventListener('click', function(){ pick(liqRow,b); setColour(presetPalette(presetOf(b)),'b:'+presetOf(b)); }); });
   $('liquidCustom').addEventListener('input', function(e){ pick(liqRow, e.target.parentNode); setColour(paletteOf(e.target.value),'c:'+e.target.value); });
-  /* theme: the tabs of #themeTabs (Dark, Light) set Glass.setTheme and keep it (g-theme); the host page's first script sets data-theme from it before the first paint */
+  /* theme: the tabs of #themeTabs (Dark, Light) set Glass.setTheme and keep it (g-theme); the host page's first script sets data-theme from it before the first paint.
+     A host adds themes of its own as further tabs: data-skin="name" (put on <html> as data-skin, the host's css hangs on it; kept as g-skin), data-base="light" or "dark" (the kit theme under it) and data-colors (its ground, see skinColours) */
   var THEMES=['dark','light'], themeTabs=$('themeTabs');
-  if (themeTabs){ themeTabs.addEventListener('g:tabchange', function(e){ Glass.setTheme(THEMES[e.detail.index]); store('g-theme',THEMES[e.detail.index]); }); }
+  if (themeTabs){ themeTabs.addEventListener('g:tabchange', function(e){ var b=themeTabs.children[e.detail.index], skin=b.getAttribute('data-skin')||'', base=skin?b.getAttribute('data-base')||'dark':THEMES[e.detail.index], html=document.documentElement;
+    if (skin) html.setAttribute('data-skin',skin); else html.removeAttribute('data-skin');   /* before setTheme: g:themechange reads it */
+    Glass.setTheme(base); store('g-theme',base); store('g-skin',skin); applyColours(); }); }
   document.addEventListener('g:themechange', function(){ applyColours(); });
-  (function(){ var v=load('g-theme'); if (v==='light'){ Glass.setTheme('light'); if (themeTabs) { var b=themeTabs.children; b[0].removeAttribute('aria-selected'); b[1].click(); } } })();
+  (function(){ var v=load('g-theme'), s=load('g-skin'), b=themeTabs&&themeTabs.children, own=b&&s&&/^[\w-]+$/.test(s)&&themeTabs.querySelector('[data-skin="'+s+'"]');
+    if (own||v==='light'){ if (!own) Glass.setTheme('light'); if (b){ b[0].removeAttribute('aria-selected'); (own||b[1]).click(); } } })();
   applyColours();   /* the default colour until a saved one is restored below */
   /* tone of the colour backgrounds: the tabs of the optional #toneTabs set Glass.tone (Vivid is the default, the saturated original) */
   var TONES=[{c:1,l:0,g:0},{c:.85,l:.04,g:.06},{c:.75,l:.07,g:.12},{c:.5,l:.12,g:.22}], toneTabs=$('toneTabs');
@@ -141,7 +148,7 @@
     bgIn.value=''; bgIn.dispatchEvent(new Event('change')); bgIn.removeAttribute('aria-invalid'); customs=[]; Array.prototype.forEach.call(chips.querySelectorAll('[data-id]'), function(b){ b.remove(); }); store('g-bg-custom','[]'); setScene(DEF_SCENE); if (themeTabs) themeTabs.children[0].click(); setAccent('#0071E3'); pick(accRow, accRow.querySelector('button')); pick(liqRow, liqRow.querySelector('button'));
     ['--g-accent','--g-accent-hover','--g-accent-fg','--g-blur','--g-fill','--g-fill-strong','--g-fill-hover','--g-fill-selected'].forEach(function(p){ root.removeProperty(p); });
     br.value=20; fr.value=10; br.dispatchEvent(new Event('input')); fr.dispatchEvent(new Event('input')); root.removeProperty('--g-blur'); root.removeProperty('--g-fill');
-    TONE.c=1; TONE.l=0; TONE.g=0; toneImage(); if (toneTabs) toneTabs.children[0].click(); curPal=paletteOf(DEFAULT); curId=null; pick(liqRow,liqRow.firstElementChild); applyColours(); try{ ['g-palette','g-colour','g-accent','g-blur','g-fill','g-tone','g-theme'].forEach(function(k){ localStorage.removeItem(k); }); }catch(_){}
+    TONE.c=1; TONE.l=0; TONE.g=0; toneImage(); if (toneTabs) toneTabs.children[0].click(); curPal=paletteOf(DEFAULT); curId=null; pick(liqRow,liqRow.firstElementChild); applyColours(); try{ ['g-palette','g-colour','g-accent','g-blur','g-fill','g-tone','g-theme','g-skin'].forEach(function(k){ localStorage.removeItem(k); }); }catch(_){}
     var tabs=document.querySelectorAll('#speedTabs > *'); tabs[CALM].click();
     /* as on a first visit: nothing of the panel stays saved (the default scene and speed are what a visitor with no storage gets), the old g-scene key and the gradient carried across pages included */
     try{ ['g-bg-scene','g-bg-custom','g-scene','g-speed','g-speed2'].forEach(function(k){ localStorage.removeItem(k); }); sessionStorage.removeItem('g-gradient'); }catch(_){}
