@@ -8,12 +8,12 @@
 	var STOCK = ['#1d2b52', '#5ea0ff', '#ff9ec2', '#46d1c1', '#a78bfa'];
 	var VS = '#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 	var FS = '#version 300 es\nprecision highp float;\n' +
-		'uniform vec2 uRes;uniform float uT;uniform vec3 uC[5];out vec4 o;\n' +
+		'uniform vec2 uRes;uniform float uE;uniform float uT;uniform vec3 uC[5];out vec4 o;\n' +
 		'float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\n' +
 		'float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.)),f.x),f.y);}\n' +
 		'float fbm(vec2 p){float a=.5,s=0.;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<4;i++){s+=a*vn(p);p=m*p;a*=.5;}return s;}\n' +
 		'void main(){\n' +
-		' vec2 uv=gl_FragCoord.xy/uRes;vec2 p=(uv-.5)*vec2(uRes.x/uRes.y,1.)*1.5;float t=uT*.0015;\n' +
+		' vec2 uv=(gl_FragCoord.xy-vec2(0.,uE))/uRes;vec2 p=(uv-.5)*vec2(uRes.x/uRes.y,1.)*1.5;float t=uT*.0015;\n' +
 		' vec2 q=vec2(fbm(p+vec2(0.,t)),fbm(p+vec2(5.2,1.3)-t));\n' +
 		' vec2 r=vec2(fbm(p+2.5*q+vec2(1.7,9.2)+t*1.3),fbm(p+2.5*q+vec2(8.3,2.8)-t));\n' +
 		' float n=fbm(p+2.5*r);float m=fbm(p*.6+r+t);\n' +
@@ -43,6 +43,9 @@
 	   and wraps every 20000 s so the shader's float stays precise */
 	function epoch() { return (Date.now() / 1000 % 20000) * SLOW; }
 	if (!adopt()) acc = epoch();
+	/* a phone draws the page under its bars too (Safari 26: the window's height is only what is between them): the canvas goes on by EDGE px past both
+	   ends of the window, the same field continued, or a flat strip of the ground shows there. The scene is taller than that and clips the rest */
+	var EDGE = navigator.maxTouchPoints ? 120 : 0;
 	var SCALE = .5;   /* the field is soft: half the pixels are enough, the browser smooths it up */
 
 	function rgb(s) {
@@ -79,21 +82,22 @@
 		var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
 		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 		var a = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-		loc = { res: gl.getUniformLocation(prog, 'uRes'), t: gl.getUniformLocation(prog, 'uT'), c: gl.getUniformLocation(prog, 'uC') };
+		loc = { res: gl.getUniformLocation(prog, 'uRes'), e: gl.getUniformLocation(prog, 'uE'), t: gl.getUniformLocation(prog, 'uT'), c: gl.getUniformLocation(prog, 'uC') };
 		cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); }, false);
 		return true;
 	}
 	function size() {
 		/* one size on every page: the window's, whatever the scene around it (the home page's is taller), centred; the browser stretches the small picture up */
-		var w = Math.max(2, Math.round(innerWidth * SCALE)), h = Math.max(2, Math.round(innerHeight * SCALE));
-		cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
+		var w = Math.max(2, Math.round(innerWidth * SCALE)), h = Math.max(2, Math.round((innerHeight + 2 * EDGE) * SCALE));
+		cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 2 * EDGE + 'px';
 		if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
 	}
 	function draw() {
 		if (!cv || !cv.parentNode) return false;
 		size();
 		gl.viewport(0, 0, cv.width, cv.height);
-		gl.uniform2f(loc.res, cv.width, cv.height);
+		gl.uniform2f(loc.res, cv.width, cv.height - 2 * EDGE * SCALE);
+		gl.uniform1f(loc.e, EDGE * SCALE);
 		gl.uniform1f(loc.t, acc);
 		gl.uniform3fv(loc.c, new Float32Array(colours().reduce(function (a, c) { return a.concat(c); }, [])));
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -105,7 +109,7 @@
 	function save(force) {
 		saveTimer = 0;
 		if ((!force && document.hidden) || !cv || !cv.parentNode || !draw()) return;
-		try { savedR = rate(); localStorage.setItem(KEY, JSON.stringify({ t: acc, at: Date.now(), r: savedR, k: ground(), u: cv.toDataURL('image/jpeg', .72), w: innerWidth, h: innerHeight })); saveAt = performance.now(); } catch (e) {}
+		try { savedR = rate(); localStorage.setItem(KEY, JSON.stringify({ t: acc, at: Date.now(), r: savedR, k: ground(), u: cv.toDataURL('image/jpeg', .72), w: innerWidth, h: innerHeight, e: EDGE })); saveAt = performance.now(); } catch (e) {}
 	}
 	function later() { if (!saveTimer) saveTimer = setTimeout(save, 600); }
 	function step(dt) { cols = null; acc += dt * SLOW; var ok = draw(); if (ok && performance.now() - saveAt > 6000) later(); return ok; }
@@ -113,6 +117,16 @@
 	   the poster / CSS ground stays until they are there (the style observer calls sync again), and a page that never sets them gets the stock palette once it has loaded */
 	function haveColours() { return getComputedStyle(scene).getPropertyValue('--sc1').trim() !== '' || document.readyState === 'complete'; }
 	var reduce = matchMedia('(prefers-reduced-motion: reduce)');
+	/* the colour [r, g, b] 0..1 at a point of the window (glass-tint.js: the browser's bars take it); null when the waves are not drawn */
+	function pixel(x, y) {
+		if (!cv || !cv.parentNode || gl.isContextLost() || !draw()) return null;
+		var r = cv.getBoundingClientRect(), d = new Uint8Array(4);
+		if (!r.width || !r.height) return null;
+		var px = Math.min(cv.width - 1, Math.max(0, Math.floor((x - r.left) / r.width * cv.width))), py = Math.min(cv.height - 1, Math.max(0, Math.floor((1 - (y - r.top) / r.height) * cv.height)));
+		gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
+		return [d[0] / 255, d[1] / 255, d[2] / 255];
+	}
+	scene.__waves = { pixel: pixel };
 	function start() {
 		if (!haveColours()) return;
 		if (reduce.matches) return;   /* PERF: CSS poster, no WebGL */

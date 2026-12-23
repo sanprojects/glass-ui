@@ -137,6 +137,7 @@ Also in the demo, without screenshots here:
 | `glass-morph.css` / `.js` | Morph: `Glass.morph`, `Glass.watch`, `data-g-morph` (works on its own too; `node bench/vs-auto-animate.mjs` compares it with auto-animate) |
 | `glass-icons.css` | icon pack, used as `data-icon="name"` |
 | `glass-ui-liquid.js` | optional animated background |
+| `glass-tint.js` | optional: the browser's bars take the colour of the scene (`data-g-tint`) |
 | `glass-waves.css` / `.js` | optional "Waves" background (`data-scene="waves"` on the scene, coloured by `--sc0..--sc4`; a panel chip with `data-tinted` keeps it when a colour is picked) |
 | `glass-appearance.css` / `.js` | optional settings panel used by the demo |
 
@@ -151,7 +152,7 @@ Each file also ships as `.min.css` / `.min.js`.
 
 The CSS gradient of the scene draws what the WebGL one draws at its start (no shade over it, the `--gx`/`--gy` defaults of the demo), so the change from one to the other does not show.
 
-**Browser bars in the scene's colour.** Safari 26 tints its top and bottom bars with the body's background colour, and the bottom one with a fixed box at the bottom edge when there is one. `data-g-tint` on the scene keeps the body's colour equal to the scene's pixel at the top left of the screen (the analytic gradient, the liquid canvas, a photo or the scene's own colour, with its shade), in `body.style.backgroundColor` and `meta[name=theme-color]`, and gives `.g-tint-edge` (a masked 12px box at the bottom, made by the script when the page has none) the pixel at the bottom left. Both are stored in `sessionStorage` so the next page paints its bars in them from the start:
+**Browser bars in the scene's colour.** Safari 26 tints its top and bottom bars with the body's background colour, and the bottom one with a fixed box at the bottom edge when there is one. `data-g-tint` on the scene (with `glass-tint.js`) keeps the body's colour equal to the scene's pixel at the top left of the screen (the analytic gradient, the liquid canvas, the waves, a photo or the scene's own colour, with its shade), in `body.style.backgroundColor` and `meta[name=theme-color]`, and gives `.g-tint-edge` (optional: a masked 12px box at the bottom; with it Safari 27 paints a solid strip under its toolbar, without it the page shows through) the pixel at the bottom left. Both are stored in `sessionStorage` so the next page paints its bars in them from the start:
 
 ```html
 <div class="scene" id="scene" data-scene="gradient" data-g-gradient data-g-tint aria-hidden="true"></div>

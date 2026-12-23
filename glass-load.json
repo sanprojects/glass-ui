@@ -9,6 +9,7 @@
     { "file": "glass-morph.js", "load": "defer", "part": "morph" },
     { "file": "glass-appearance.css", "load": "block", "part": "appearance" },
     { "file": "glass-waves.css", "load": "block", "part": "appearance" },
+    { "file": "glass-tint.js", "load": "defer", "part": "tint" },
     { "file": "glass-ui-liquid.js", "load": "defer", "part": "liquid" },
     { "file": "glass-appearance.js", "load": "defer", "part": "appearance" },
     { "file": "glass-waves.js", "load": "defer", "part": "appearance" }

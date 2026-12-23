@@ -36,6 +36,8 @@
     "glass-morph.min.js",
     "glass-icons.css",
     "glass-icons.min.css",
+    "glass-tint.js",
+    "glass-tint.min.js",
     "glass-ui-liquid.js",
     "glass-ui-liquid.min.js",
     "glass-waves.css",
