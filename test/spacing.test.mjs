@@ -97,3 +97,40 @@ test('a plain div of kit blocks is spaced by --g-gap, a container with its own l
   assert.ok(await p.evaluate(() => document.getElementById('wide').getBoundingClientRect().width <= 800), 'a wide table does not widen the container');
   await p.close();
 });
+
+// The ends of a bar: a control stands as far from the left edge as from the right one, a word has more room from the curve, on either side.
+test('a bar has the same inset at both ends, and a word at an end has more', async () => {
+  const p = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+  await p.goto('file://' + path.join(root, 'test/alone.html'));
+  const btn = '<button type="button" data-icon="house" aria-label="Home"></button>', word = '<a href="#x">Brand</a>', off = ' data-g-overflow="off"';
+  const bars = {
+    buttons: [btn + word + `<div>${btn}${btn}</div>`, 12, 12],
+    link: ['<a href="#x" role="button" data-icon="house" aria-label="Home"></a>' + word + `<div>${btn}</div>`, 12, 12],
+    brand: [word + `<div>${btn}</div>`, 24, 12],
+    wordLast: [btn + '<span style="margin-left:auto">12:40</span>', 12, 24],
+    words: ['<b>Name</b><small style="margin-left:auto">note</small>', 24, 24],
+    inDiv: [`<div style="margin-left:0"><b>Name</b>${btn}</div><div style="margin-left:auto">${btn}<span>note</span></div>`, 24, 24],
+    field: [`<span class="g-input-wrap"><input type="text" aria-label="Field"></span><div>${btn}</div>`, 12, 12],
+    tabs: [`<span role="tablist"><button aria-selected="true">One</button><button>Two</button></span><div style="margin-left:auto">${btn}</div>`, 12, 12],
+    twoTabs: [`<span role="tablist"><button aria-selected="true">One</button><button>Two</button></span><div style="margin-left:0"><span role="tablist"><button aria-selected="true">Real</button><button>Nominal</button></span></div><div style="margin-left:auto">${btn}</div>`, 12, 12],   // tabs in a bar do not take its whole width
+    iconNote: [`<span data-icon="house">Note</span>${btn}<div style="margin-left:auto">${btn}</div>`, 24, 12],   // an icon with a word is not a button...
+    iconLink: [`<a href="#x" data-icon="house">Home</a><div style="margin-left:auto">${btn}</div>`, 12, 12],   // ...but a link with an icon is
+    chip: [`<data>Chip</data><div style="margin-left:auto">${btn}</div>`, 12, 12],
+    bareDiv: [`<div style="margin-left:0">Name</div><div style="margin-left:auto">12:40</div>`, 24, 24],
+    label: [`<label>Name</label><div style="margin-left:auto">${btn}</div>`, 24, 12],
+    hiddenFirst: [`<b hidden>Name</b>${btn}<div style="margin-left:auto">${btn}</div>`, 12, 12],
+    wordAfterHidden: [`<small hidden>x</small><b>Name</b><div style="margin-left:auto">${btn}</div><span class="g-busy-bar"></span>`, 24, 12],
+  };
+  await p.setContent(`<link rel="stylesheet" href="file://${path.join(root, 'glass-ui.css')}"><body class="g-root">` + Object.entries(bars).map(([id, [html]]) => `<nav id="${id}"${off}>${html}</nav>`).join('') + '</body>');
+  await p.waitForFunction(() => [...document.styleSheets].some(s => s.href && s.href.endsWith('glass-ui.css')));
+  // from the edge of the bar to what is seen: the box of a control, the text of a word
+  const measure = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('nav')].map(nav => {
+    const bar = nav.getBoundingClientRect(), all = [...nav.querySelectorAll('button, a, b, span, small, input, data, label, div:not(:has(*))')].filter(e => e.checkVisibility() && !e.matches('.g-busy-bar') && !e.parentElement.closest('button, a, data')).map(e => {
+      if (e.matches('button, [role], .g-input-wrap, input, data, a[data-icon]')) return e.getBoundingClientRect();
+      const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), icon = e.matches('[data-icon]') ? e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft) : t.left; return { left: icon, right: t.right, width: t.width }; }).filter(r => r.width);
+    return [nav.id, [Math.round(Math.min(...all.map(r => r.left)) - bar.left), Math.round(bar.right - Math.max(...all.map(r => r.right)))]]; })));
+  assert.deepEqual(await measure(), Object.fromEntries(Object.entries(bars).map(([id, [, l, r]]) => [id, [l, r]])));
+  await p.setViewportSize({ width: 600, height: 900 });   // a narrow screen: a word has 6px more, not 12
+  assert.deepEqual(await measure(), Object.fromEntries(Object.entries(bars).map(([id, [, l, r]]) => [id, [l, r].map(x => x === 24 ? 18 : x)])));
+  await p.close();
+});
