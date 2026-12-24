@@ -2705,6 +2705,15 @@
     init, animate, busy, fileProgress, ruler, setTheme, toast, setProgress, validate, nav: navAuto, syncClock,
     fit: box => { if (box._gFit) box._gFit(); else mount1(box, ['[data-g-fit]', initFit]); },   /* measure a [data-g-fit] box now (glass-morph.js, in the reads of an update) */
     quiet: (n, fn) => quiet(n, fn),   /* fn changes a table in a way that cannot change its columns: it needs no fit (glass-morph.js, a reel that is over) */
+    /* the height of a list of rows (.g-list with its count in --g-items) with nothing in it laid out: the columns that fit in its box, as the list lays them
+       out, --g-list-row-h a row; 0 when it cannot be told (glass-morph.js: a list far from the viewport is not laid out for an update) */
+    rowsHeight: l => {
+      const cs = getComputedStyle(l), px = k => parseFloat(cs[k]) || 0, n = +cs.getPropertyValue('--g-items'), h = cs.getPropertyValue('--g-list-row-h').trim();
+      if (!n || !/^[\d.]+px$/.test(h) || !l.matches('.g-list')) return 0;
+      const w = l.clientWidth - px('paddingLeft') - px('paddingRight'), cw = px('columnWidth'), gap = px('columnGap'), cap = px('columnCount'), grid = /grid/.test(cs.display);
+      const cols = grid ? cs.gridTemplateColumns.split(' ').length : Math.max(1, Math.min(cap || Infinity, cw ? Math.floor((w + gap) / (cw + gap) + .001) : cap || 1)), rows = Math.ceil(n / cols);
+      return w > 0 ? rows * parseFloat(h) + (grid ? (rows - 1) * px('rowGap') : 0) : 0;
+    },
     fitTable: t => { if (t.matches(FIT_T)) { tableFit(t); fitted(t); } },   /* the columns of a table fit its box now (glass-morph.js, in the reads of an update) */
     /* for glass-morph.js: the kit's parts that run by themselves (their own animations, built and changed by the kit): not content to animate */
     morphSkip: (global.Glass && global.Glass.morphSkip ? global.Glass.morphSkip + ', ' : '') +   /* what the page set before (ads, other scripts' widgets) stays */

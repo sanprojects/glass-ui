@@ -492,6 +492,31 @@
         drop(p || byParent.keys().next().value);
       }
     }
+    /* Long lists far from the viewport (a result of a thousand rows in groups) stay out of an update: laid out with the rest, all their rows would be styled and
+       placed in the one frame the update starts in (sanstv.ru/find-words: 35 of its 60 ms), for rows nobody sees. A [data-g-lazy] list that tells its count of
+       rows (--g-items) and whose height the kit can tell without them (kit.rowsHeight) is marked data-g-far: skipped by the browser as a whole, at its real
+       height. The mark goes once the update has played, one list after another while the browser is idle (release), or before that when the list comes near
+       the viewport, or when the next update compares the trees */
+    const count = l => +l.style.getPropertyValue('--g-items') || 0;
+    function unpark(l) {
+      if (!l.hasAttribute('data-g-far')) return;
+      l.removeAttribute('data-g-far');
+      if (l._gStyle != null) l.setAttribute('style', l._gStyle);   /* as the page wrote it: the same markup is the same list */
+      l._gStyle = null;
+    }
+    function park(target) {
+      if (!kit.rowsHeight || !window.ContentVisibilityAutoStateChangeEvent) return;   /* the event tells when a list comes near: without it none is skipped */
+      const lists = $$('[data-g-lazy]', target).filter(l => count(l) && !l.closest('[data-g-fit]') && !l.querySelector('[data-g-lazy]'));
+      if (lists.reduce((n, l) => n + count(l), 0) < 200) return;
+      lists.forEach(l => { l._gStyle = l.getAttribute('style'); l.setAttribute('data-g-far', ''); });
+      const hs = lists.map(l => kit.rowsHeight(l));
+      lists.forEach((l, i) => { if (hs[i]) l.style.containIntrinsicBlockSize = hs[i] + 'px'; else unpark(l); });
+      const rs = lists.map(l => l.getBoundingClientRect());
+      lists.forEach((l, i) => { if (rs[i].bottom > -innerHeight && rs[i].top < innerHeight * 2) unpark(l); });
+    }
+    const release = target => whenIdle(() => { const l = !(RUN > performance.now()) && target.querySelector('[data-g-far]'); if (l) unpark(l); if (l || target.querySelector('[data-g-far]')) setTimeout(() => release(target), l ? 0 : Math.max(50, RUN - performance.now())); });
+    document.addEventListener('contentvisibilityautostatechange', e => { if (!e.skipped && e.target.nodeType === 1) unpark(e.target); }, true);
+    addEventListener('resize', () => { const ls = $$('[data-g-far]'), hs = ls.map(l => kit.rowsHeight(l)); ls.forEach((l, i) => { if (hs[i]) l.style.containIntrinsicBlockSize = hs[i] + 'px'; }); }, { passive: true });
     const least = (...v) => v.reduce((m, x) => Math.abs(x) < Math.abs(m) ? x : m);   /* the value nearest to 0 */
     /* the tuning of a box (its custom properties, in ms), read once per update: a style read among the writes of the update would make the page work out its styles again */
     /* a CSS time in ms: 180ms, .18s (what a minifier makes of 180ms: esbuild, cssnano), a bare number is ms; NaN when it is not a time */
@@ -512,6 +537,8 @@
           /* after the patch the browser has not yet told which [data-g-lazy] boxes are on the screen (it does so in the next frame) and lays out
              a new or changed one at a guessed or stale size: while these reads run, all of them are laid out as they are (data-g-measure, the kit's CSS) */
           const scope = ctx.scope || [target];   /* the watched page: only where it changed */
+          const parked = new Set($$('[data-g-far]', target)), far = e => { if (parked.size) for (let p = e; p; p = p.parentElement) if (parked.has(p)) return true; return false; };   /* in a list far from the viewport (park): not on the screen, a read of it would lay it out */
+          if (parked.size) ctx.ghosts = ctx.ghosts.filter(g => !far(g[1]));
           /* a lazy list that tells its row count (--g-items) and stands far from the viewport has its real height without being laid out, and nothing in it is read: it stays skipped */
           const lazy = [...new Set(scope.flatMap(s => [...$$('[data-g-lazy]', s), s.closest('[data-g-lazy]')]))].filter(Boolean);
           const measure = lazy.some(l => l.style.getPropertyValue('--g-items')) ? lazy.filter(l => { if (!l.style.getPropertyValue('--g-items')) return true; const r = l.getBoundingClientRect(); return r.bottom > -innerHeight && r.top < innerHeight * 2; }) : lazy;
@@ -523,16 +550,17 @@
           const at = new Map();   /* where in the viewport each element that is animated starts: the wave reaches it from there */
           const kept = [];   /* [element, its rect]: where what stays stands in the new layout, without the ghosts (see placed) */
           const cover = [];   /* [element, where it ends]: what comes in or glides, the ghosts under it are cut (see ctx.run) */
-          const enter = o.enter !== false ? ctx.entering.filter(e => { if ((ctx.floats && ctx.floats(e)) || said(e)) return false; const r = e.getBoundingClientRect(); at.set(e, [r.left, r.top]); kept.push([e, r]); if (!onScreen(r)) return false; cover.push([e, r]); return true; }).slice(0, MAX) : [];
-          const hidden = ctx.words.filter(([host]) => !inView(host));   /* marked words out of the viewport: plain text at once */
+          const enter = o.enter !== false ? ctx.entering.filter(e => { if ((ctx.floats && ctx.floats(e)) || said(e) || far(e)) return false; const r = e.getBoundingClientRect(); at.set(e, [r.left, r.top]); kept.push([e, r]); if (!onScreen(r)) return false; cover.push([e, r]); return true; }).slice(0, MAX) : [];
+          const hidden = ctx.words.filter(([host]) => far(host) || !inView(host));   /* marked words out of the viewport: plain text at once */
           const box = target.getBoundingClientRect(), bs = getComputedStyle(target);
           const extra = bs.boxSizing === 'border-box' ? 0 : ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((v, k) => v + (parseFloat(bs[k]) || 0), 0);
+          const inline = e => getComputedStyle(e).display === 'inline';   /* takes no transform: it is hidden by visibility */
           const glide = [], away = [];   /* an element that changed its place (moved, or pushed by what came, went or grew) glides from where it stood (FLIP) */
           if (o.move !== false) {
             const raw = new Map(), gliding = new Map(), came = new Set();
             let running = null;   /* what the page moves in the layout: read once per flush (one layout, nothing starts between the rows), not for each row */
             ctx.moves.forEach((f, e) => {
-              if (!e.isConnected || !e.animate || said(e, true) || (running || (running = movingNow())).has(e)) return;
+              if (!e.isConnected || !e.animate || far(e) || said(e, true) || (running || (running = movingNow())).has(e)) return;
               const l = e.getBoundingClientRect();
               kept.push([e, l]);
               /* where it went: by the side of it that stayed (the least of the moves of its two edges and its middle). One that only grew or shrank
@@ -557,7 +585,7 @@
               at.set(e, on && !seen ? [l.left, l.top] : [l.left + r[0], l.top + r[1]]);   /* one that comes in: where it ends; one that glides or goes: where it stood */
               if (on && !seen && o.enter !== false) { came.add(e); enter.push(e); cover.push([e, l]); }
               else if (on) { gliding.set(e, [r[0], r[1]]); glide.push([e, dx, dy]); cover.push([e, l]); }
-              else if (seen) { gliding.set(e, [r[0], r[1]]); away.push([e, dx, dy, l]); }
+              else if (seen) { gliding.set(e, [r[0], r[1]]); away.push([e, dx, dy, l, undefined, false, inline(e)]); }
             });
             if (came.size) enter.sort((x, y) => x.compareDocumentPosition(y) & 4 ? -1 : 1).splice(MAX);
           }
@@ -627,7 +655,9 @@
           hidden.forEach(([, finish]) => finish());
           /* the box takes its new height smoothly, so what is below it does not jump (overflow clipped along Y meanwhile; X stays visible for the slides) */
           const h1 = box.height;
-          if (ctx.h0 != null && o.height !== false && Math.abs(h1 - ctx.h0) > 1 && (onScreen(box) || ctx.h0Seen) && target.animate) {
+          /* its end is under the viewport before and after (a list of a thousand rows): nobody sees it move, and a height is laid out on every frame */
+          const under = ctx.h0End > innerHeight && box.bottom > innerHeight;
+          if (ctx.h0 != null && !under && o.height !== false && Math.abs(h1 - ctx.h0) > 1 && (onScreen(box) || ctx.h0Seen) && target.animate) {
             if (target._hAnim) target._hAnim.cancel();
             const was = target.style.overflowY;
             target.style.overflowY = 'clip';
@@ -643,8 +673,11 @@
           if (enter.length) settled(() => enter.forEach(e => later(e, 'g-morph-enter', end + 50, () => { e.style.removeProperty('--g-morph-enter'); e.style.removeProperty('--g-morph-d'); })));
           glide.forEach(([e, dx, dy]) => { const d = waveOf(e); e.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { id: 'g-morph', duration: end - d, delay: d, easing: T.ease, fill: 'backwards' }); });   /* all in place at once */
           /* gone out of the viewport: held where it stood, it is hidden as a ghost is; then it is in its new place, out of sight */
-          away.forEach(([e, dx, dy, , cut, gone]) => { const d = gone ? 0 : cut == null ? waveOf(e) : Math.min(cut, waveOf(e)), from = `translate(${dx}px, ${dy}px)`, to = `translate(${dx + 24}px, ${dy}px)`, run = ctx.until - d;
-            e.animate([{ transform: from, visibility: gone ? 'hidden' : 'visible', easing: T.ease }, { transform: to, visibility: 'hidden', offset: gone ? 0 : Math.min(1, (cut == null ? ctx.run(d) : 1) / run) }, { transform: to, visibility: 'hidden' }], { id: 'g-morph', duration: run, delay: d, fill: 'backwards' }); });
+          /* hidden by a transform that takes it off the screen: a transform alone runs off the main thread, and visibility would have all that is in it styled again (a list of hundreds of rows) */
+          away.forEach(([e, dx, dy, , cut, gone, text]) => { const d = cut == null ? waveOf(e) : Math.min(cut, waveOf(e)), from = `translate(${dx}px, ${dy}px)`, to = `translate(${dx + 24}px, ${dy}px)`, run = ctx.until - d, off = Math.min(1, (cut == null ? ctx.run(d) : 1) / run);
+            const out = { transform: `translate(-200vw, ${dy}px)` };
+            if (gone) return;   /* not drawn at all: it already stands in its new place, out of the viewport */
+            e.animate(text ? [{ visibility: 'visible' }, { visibility: 'hidden', offset: off }, { visibility: 'hidden' }] : [{ transform: from, easing: T.ease }, { transform: to, offset: off }, { ...out, offset: off }, out], { id: 'g-morph', duration: run, delay: d, fill: 'backwards' }); });
           ctx.entering = []; ctx.moves = new Map(); ctx.pre = new Map(); ctx.words = []; ctx.h0 = null;
         }
       };
@@ -696,7 +729,7 @@
         if (play) {   /* the reads before the patch, one layout for all of them: the height of the box, where the rows stand, where the leaving ones are */
           const skipped = skipper();
           const box = target.getBoundingClientRect();
-          ctx.h0 = box.height; ctx.h0Seen = onScreen(box);
+          ctx.h0 = box.height; ctx.h0Seen = onScreen(box); ctx.h0End = box.bottom;
           if (o.move !== false) {
             const at = e => { const s = skipped(e); return s ? { box: s[0], at: s[1] } : e.getBoundingClientRect(); };
             g.claimed.forEach(e => { if (!ctx.moves.has(e)) ctx.moves.set(e, at(e)); });
@@ -723,11 +756,14 @@
         ctx.ghosts = ghosts;   /* counted into the wave */
         if (kit.busy) kit.busy(target, false);   /* the kit's busy line: the content is here */
         HOLLOW = new WeakSet();
-        gone.forEach(e => { const p = e.parentNode; if (p) { p.removeChild(e); if (!p.children.length) HOLLOW.add(p); } });
+        /* from the last to the first: Safari goes through all the rows after the one taken out, each time (872 rows of a list of 1000: 870 ms from the first on, 200 ms so) */
+        for (let i = gone.length; i--;) { const e = gone[i], p = e.parentNode; if (p) { p.removeChild(e); if (!p.children.length) HOLLOW.add(p); } }
+        $$('[data-g-far]', target).forEach(unpark);
         reconcile(target, next, o, ctx);
+        if (play) park(target);   /* before anything is read of the new page */
         if (ctx.arms) { const writes = ctx.arms.map(b => b._arm()); writes.forEach(w => w()); ctx.arms = null; }
         G = null; R = null;
-        if (play) ctx.flush();   /* the ghosts go in there, after its reads */
+        if (play) { ctx.flush(); if (target.querySelector('[data-g-far]')) release(target); }   /* the ghosts go in there, after its reads */
         wrote(target, ctx.until || 0);
         resolve(true);
       });
@@ -1021,6 +1057,7 @@
       if (box._hAnim) { const an = box._hAnim, k = an.effect.getComputedTiming().progress; ctx.h0 = k == null ? (W.at ? W.at.h : null) : box._hFrom + (box._hTo - box._hFrom) * k; box._hDone(); an.cancel(); }
       else if (W.at) ctx.h0 = W.at.h;
       ctx.h0Seen = !!(W.at && W.at.seen);
+      ctx.h0End = W.at ? W.at.y - scrollY + ctx.h0 : 0;
       /* Pairs, as Glass.morph pairs: a row is its key or its text wherever it went (another list); the rest by the place in its parent, and down
          into what is paired. pairs: new element -> old one, back: old -> new */
       const pairs = new Map(), back = new Map(), oldTops = gone.map(g => g[0]);

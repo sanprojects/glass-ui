@@ -213,9 +213,9 @@
 .g-alert[data-tone="danger"] { --g-icon-color: var(--g-danger-text); }
 .g-alert[data-tone="success"] { --g-icon-color: var(--g-success-text); }
 .g-prose { max-width: 65ch; font-size: var(--g-fs-body); line-height: 1.65; color: var(--g-text-2); hyphens: auto; text-wrap: pretty; }
-.g-prose > * { margin: 0; } .g-prose > * + * { margin-top: 1em; }
+.g-prose > * { margin: 0; } .g-prose > :where(:not(:first-child)) { margin-top: 1em; }   /* not "* + *": a sibling rule that names nothing makes Chrome restyle all that stands after an element put in or taken out, on any page (test/restyle.test.mjs) */
 .g-prose :is(p, li) { font-size: inherit; line-height: inherit; }
-.g-prose li + li { margin-top: .35em; }
+.g-prose li:where(:not(:first-child)) { margin-top: .35em; }
 .g-prose :is(h1, h2, h3, h4) { color: var(--g-text); }
 .g-prose var { font-family: 'STIX Two Text', 'Cambria Math', Cambria, Georgia, serif; font-style: italic; color: var(--g-text); }
 .g-prose math { font-family: 'STIX Two Math', 'STIX Two Text', 'Cambria Math', math; font-size: 1.05em; color: var(--g-text); }   /* native MathML */
@@ -389,8 +389,10 @@
 /* A row of fields without captions (a search field, a round button, a switch): the checkbox or switch stands in the row of the controls, the first one, not under them */
 :is(.g-root,[role="listbox"]) :has(> .g-field):not(:has(> .g-field > label)) > label:has(> input:is([type="checkbox"], [type="radio"])) { --g-check-row: auto; grid-row: auto; grid-template-rows: none; align-content: center; min-height: var(--g-h-md); }
 /* A checkbox or radio in a form grid keeps its text on one line: too long, it ends with an ellipsis (the full text is the label's title), never wraps under the box */
-:is(.g-root,[role="listbox"]) :is(form, fieldset, [data-grid], :has(> .g-field)) > label:has(> input:is([type="checkbox"], [type="radio"])) { min-width: 0; max-width: 100%; }
-:is(.g-root,[role="listbox"]) :is(form, fieldset, [data-grid], :has(> .g-field)) > label:has(> input:is([type="checkbox"], [type="radio"])) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.g-root,[role="listbox"]) :is(form, fieldset, [data-grid], :has(> .g-field)) > label:has(> input:is([type="checkbox"], [type="radio"])) { min-width: 0; max-width: 100%; --g-check-over: hidden; --g-check-cut: ellipsis; --g-check-wrap: nowrap; }
+:is(.g-root,[role="listbox"]) :is(form, fieldset, [data-grid]) > label > :is(span:has(~ input:is([type="checkbox"], [type="radio"])), input:is([type="checkbox"], [type="radio"]) ~ span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* in any other box with a .g-field the text reads it from its label (a :has() left of a bare "span" would restyle every span of the page) */
+:where(:is(.g-root,[role="listbox"]) label > :is(span:has(~ input:is([type="checkbox"], [type="radio"])), input:is([type="checkbox"], [type="radio"]) ~ span)) { min-width: 0; overflow: var(--g-check-over, visible); text-overflow: var(--g-check-cut, clip); white-space: var(--g-check-wrap, inherit); }
 :is(.g-root,[role="listbox"]) :has(> .g-field) > label:has(> input:is([type="checkbox"], [type="radio"])):is([title], [data-hint]):not([data-no-hint], [data-no-hint] *)::before { grid-row: 2 / 4; grid-column: 1 / -1; align-self: center; justify-self: end; top: auto; bottom: auto; right: 0; margin-right: -26px; transform: none; }   /* the grid area ends before the label's 26px right padding, the badge stands in that padding; it stands at the controls' height, centred in the same rows */
 /* Inline form: data-inline on a form, fieldset or div in the kit puts its fields in one row on a wide screen (640px and up).
    Each field is a row of three (label, control, hint) and the rows are shared through subgrid, so the controls line up
@@ -852,8 +854,9 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]):has(> .g-input-wrap)) { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(80px, var(--g-nav-field-max, 300px)) minmax(max-content, 1fr); }
 :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]):has(> .g-input-wrap):has(> ul)) { grid-template-columns: auto minmax(0, max-content) minmax(80px, var(--g-nav-field-max, 300px)) minmax(0, 1fr) auto; }   /* the links column exists only when there are links: an empty track would still cost a gap */
 :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > .g-input-wrap) { grid-column: 3; min-width: 0; width: auto; margin: 0; }
-:where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]):has(> .g-input-wrap) > a:first-of-type) { grid-column: 1; margin-right: 0; }
-:where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]):has(> .g-input-wrap) > a:nth-of-type(2)) { grid-column: 2; margin-right: 0; text-overflow: ellipsis; }
+/* the home and the title are told by the field beside them: a :has() on the bar left of a bare "a" restyles every link of the page on every change in it (a list of a thousand words: 25 ms each) */
+:where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > :is(a:has(~ .g-input-wrap), .g-input-wrap ~ a):first-of-type) { grid-column: 1; margin-right: 0; }
+:where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > :is(a:has(~ .g-input-wrap), .g-input-wrap ~ a):nth-of-type(2)) { grid-column: 2; margin-right: 0; text-overflow: ellipsis; }
 :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]):has(> .g-input-wrap) > ul) { grid-column: 4; flex: none; }
 :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]):has(> .g-input-wrap) > div) { grid-column: -2; justify-content: flex-end; }
 
@@ -903,7 +906,7 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 /* A grid with round icon buttons in it is a toolbar: the buttons keep their own size (a column of the grid is a share of the width, 1/12 at least and 200px in a grid of fields, which is right for a field and wrong for a 40px button),
    the other cells share what is left, at 200px at least, and wrap when they do not fit. Checkboxes keep their own width as well. A grid of fields (.g-field) stays a grid. */
 :is(.g-root,[role="listbox"]) [data-grid]:has(> :is(button, a[role="button"])[data-icon]:empty):not(:has(> .g-field)) { display: flex; flex-wrap: wrap; align-items: center; }
-:is(.g-root,[role="listbox"]) [data-grid] > :is(:is(button, a[role="button"])[data-icon]:empty, :is(button, a[role="button"])[data-icon]:empty ~ *, :has(~ :is(button, a[role="button"])[data-icon]:empty)):not(.g-field, .g-field ~ *, :has(~ .g-field)) { flex: 1 1 var(--g-grid-min, 200px); min-width: 0; }   /* every cell of such a grid, told by its siblings (a :has() on the grid left of "every cell" would restyle the page) */
+:is(.g-root,[role="listbox"]) [data-grid] > :is(:is(button, a[role="button"])[data-icon]:empty, button[data-icon]:empty ~ *, a[role="button"][data-icon]:empty ~ *, :has(~ :is(button, a[role="button"])[data-icon]:empty)):not(.g-field, .g-field ~ *, :has(~ .g-field)) { flex: 1 1 var(--g-grid-min, 200px); min-width: 0; }   /* every cell of such a grid, told by its siblings (a :has() on the grid left of "every cell" would restyle the page; so would one :is() of the two buttons left of "~ *") */
 :is(.g-root,[role="listbox"]) [data-grid]:has(> :is(button, a[role="button"])[data-icon]:empty):not(:has(> .g-field)) > :is(:is(button, a[role="button"])[data-icon]:empty, label:has(> input:is([type="checkbox"], [type="radio"]))) { flex: none; }
 
 :where([data-grid] > [data-span="full"]) { grid-column: 1 / -1; }
@@ -1044,7 +1047,8 @@ ol.g-list > li::before { content: counter(g-n) "."; flex: none; min-width: 2.4ch
 @media (hover: hover) { .g-list > li:hover { background: var(--g-fill-strong); cursor: pointer; } }
 .g-list > li[data-g-hover] { background: var(--g-fill-strong); cursor: pointer; }
 .g-list > li.is-active { background: var(--g-fill-active); box-shadow: var(--g-recess); }   /* a text field's sunken look: same fill, same dark top edge and light lower edge */
-ul.g-list:not([data-plain], :has(> li[data-icon])) > li::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 9px; border-radius: 50%; background: var(--g-text-3); }
+:where(ul.g-list) { --g-bullet: ""; } :where(ul.g-list:has(> li[data-icon])) { --g-bullet: none; }   /* a list with icons has no bullets (a :has() left of "li" would restyle every row of every list) */
+ul.g-list:not([data-plain]) > li:where(:not([data-icon]))::before { content: var(--g-bullet); flex: none; width: 6px; height: 6px; margin: 0 9px; border-radius: 50%; background: var(--g-text-3); }
 /* ---------- Expandable text: clamp to N lines with an inline "more" / "less" pill (data-g-clamp) ---------- */
 .g-clamp { display: flex; align-items: flex-end; gap: var(--g-gap); }
 .g-clamp__text { transition: max-height var(--g-dur-md) ease; flex: 1; min-width: 0; max-height: calc(var(--lines, 3) * 1.5em); overflow: hidden; font-size: var(--g-fs-body); line-height: 1.5; color: var(--g-text); }
@@ -1067,7 +1071,7 @@ ul.g-list:not([data-plain], :has(> li[data-icon])) > li::before { content: ""; f
 .g-list[data-plain] > li:is(:hover, [data-g-hover]) { background: none; cursor: default; }   /* a plain list has no hover fill: the hairline is the only mark */
 /* a row with a description: the title on top, the description under it, the control on the right; the text wraps instead of cutting off.
    A switch row (<label><span>Title<small>note</small></span><input role="switch"></label>) or a row of a name and an action (<span>Title<small>note</small></span><button>) */
-.g-list[data-plain] > li > label:has(> input[role="switch"]) > span, .g-list[data-plain] > li > span:has(> small) { white-space: normal; text-align: start; }
+.g-list[data-plain] > li > label > :is(span:has(~ input[role="switch"]), input[role="switch"] ~ span), .g-list[data-plain] > li > span:has(> small) { white-space: normal; text-align: start; }
 .g-list[data-plain] > li > label:has(> input[role="switch"]) > span > small, .g-list[data-plain] > li > span:has(> small) > small { display: block; font-size: var(--g-fs-footnote); color: var(--g-text-3); white-space: normal; }
 
 
@@ -1135,7 +1139,7 @@ button:is([data-hint], :where(.g-field[title]:not([data-no-hint], [data-no-hint]
 
 /* ---------- Parts of one line: a centred dot between the parts that are not empty; the first part has none ---------- */
 /* <span class="g-parts"><b>12 ms</b><span>Kyiv</span><span>host</span></span>   An empty part (no text, no spaces) gets no dot */
-.g-parts > :not(:empty) ~ :not(:empty)::before { content: "\00a0\2022\00a0"; }   /* the dot with a space either side in the text itself */
+.g-parts > :not(:empty):not(:first-child)::before { content: "\00a0\2022\00a0"; } .g-parts > :nth-child(1 of :not(:empty))::before { content: none; }   /* the dot with a space either side in the text itself */
 
 /* ---------- Group: a glass plate of rows (checkboxes, radios, switches) split by hairlines ---------- */
 /* <div role="group"><label><input type="checkbox"> Gym</label> … </div>   One column: data-columns="1" */
@@ -1314,7 +1318,8 @@ button:is([data-hint], :where(.g-field[title]:not([data-no-hint], [data-no-hint]
    out at once (a swap of such a list took 0.74 s at 4x slower CPU, 0.51 s with the rows lazy). Now only the rows near the viewport are, the others stand at
    --g-list-row-h (once drawn, at their real height). The numbering of the rows goes on through them as it did: the row itself stays as it is and its content is
    the lazy part, because content-visibility: auto on the <li> contains its style, and Safari then takes its counter out of the list (every number is 0) */
-.g-list[data-g-lazy] { content-visibility: visible; }
+/* no size of the list is remembered (auto): one that an update skips as a whole (data-g-far, glass-morph.js) is given the height of the rows it has now, and the browser would take the old one */
+.g-list[data-g-lazy] { content-visibility: visible; contain-intrinsic-block-size: none; }
 .g-list[data-g-lazy] > li > * { content-visibility: auto; contain-intrinsic-block-size: auto var(--g-list-row-h); }
 
 /* ---------- Busy box: Glass.busy(box, true | false | promise) ----------

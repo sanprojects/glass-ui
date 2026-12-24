@@ -73,7 +73,7 @@ Cards (static and fully clickable), badges, progress bars, ring and spinner, a s
 
 A dialog on the native `<dialog>` element (focus trap, Esc to close), tooltips, menus and toasts triggered from JavaScript (`Glass.toast({ title, text, variant, duration, action: { label, onClick } })`: `action` is one plain small button under the text, never a link). A menu panel (`<div role="menu" id="m">` for `data-g-menu="#m"` or `data-g-overflow="#m"`) carries its `role="menu"` in the markup: the kit's CSS keeps it hidden until the script makes it a popover, so the first paint has no flash of its items and no layout shift.
 
-A long part of a page marked `data-g-lazy` is laid out and painted only when it is near the viewport (until then it stands at `--g-lazy-h`, 500px by default). A lazy `.g-list` is lazy row by row instead (`--g-list-row-h` stands in for each row not yet drawn), so it needs no count of rows and its parent is not made a container; `--g-items` is only a hint for `glass-morph.js`.
+A long part of a page marked `data-g-lazy` is laid out and painted only when it is near the viewport (until then it stands at `--g-lazy-h`, 500px by default). A lazy `.g-list` is lazy row by row instead (`--g-list-row-h` stands in for each row not yet drawn), so it needs no count of rows and its parent is not made a container; `--g-items` (its count of rows, in the `style` of the list) is only a hint for `glass-morph.js`: while an update of a long result plays, the lists far from the viewport are skipped as a whole, at the height of that many rows.
 
 <img src="docs/overlays.webp" alt="Dialog over blurred page" width="100%">
 
