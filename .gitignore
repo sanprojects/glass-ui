@@ -3,3 +3,4 @@ node_modules/
 _to_delete/
 *.tar.gz
 scenes/test-water/
+test/visual/**/*.diff.webp

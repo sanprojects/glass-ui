@@ -182,6 +182,8 @@ npm test
 
 `npm test` runs the parts of the test files side by side on a faster clock; `npm test page` runs one file, `npm test -- -t dialog` the tests with that word in their name. `npm run test:real` runs the same files one test after another on the real clock.
 
+`npm run test:visual` compares how the demo page looks, section by section (dark, light, phone), with the pictures in `test/visual/`; it is not a part of `npm test`. A section that changed is named, and its `.diff.webp` shows where in red. `UPDATE_VISUAL=1 npm run test:visual` takes the new look: commit the pictures with the change. They are of macOS and its system font: elsewhere take your own first.
+
 ## Licence
 
 MIT
