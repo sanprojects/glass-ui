@@ -2,17 +2,13 @@
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { demo } from './demo.mjs';
 
-const page_url = 'file://' + path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../index.html');
 let browser, page; const errors = [];
 
 before(async () => {
   browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-  page = await browser.newPage({ viewport: { width: 1300, height: 900 } });
-  page.on('pageerror', e => errors.push(e.message));
-  await page.goto(page_url); await page.waitForTimeout(1200);
+  page = await demo(browser, { width: 1300, height: 900 }, [], e => errors.push(e.message));   // the tests make their own boxes; one about a part of the demo opens its section
   await page.evaluate(() => Glass.init(document));   // build select / pager / more parts right away
 });
 // The morph's step of motion is kept for the tab and goes down when a browser draws under 30 frames a second: this page is one tab for
@@ -20,9 +16,12 @@ before(async () => {
 beforeEach(async () => { await page.evaluate(() => Glass.morph.motion(0)); });
 after(async () => { await browser.close(); });
 
+const section = async (t, id) => { const p = await demo(browser, { width: 1300, height: 900 }, [id], e => errors.push(e.message)); t.after(() => p.close()); await p.evaluate(() => Glass.init(document)); return p; };
+
 test('the page runs without script errors', () => { assert.deepEqual(errors, []); });
 
-test('dialog opens from a button, closes on Escape and on a backdrop click', async () => {
+test('dialog opens from a button, closes on Escape and on a backdrop click', async t => {
+  const page = await section(t, 'overlays');
   const open = 'button[command="show-modal"][commandfor="dlg"]';
   await page.locator(open).scrollIntoViewIfNeeded();
   await page.click(open);
@@ -33,7 +32,8 @@ test('dialog opens from a button, closes on Escape and on a backdrop click', asy
   assert.equal(await page.evaluate(() => document.getElementById('dlg').open), false);
 });
 
-test('tabs: arrow keys move the selection', async () => {
+test('tabs: arrow keys move the selection', async t => {
+  const page = await section(t, 'navigation');
   const tabs = page.locator('[data-tabs-demo] [role="tablist"] > *');
   await tabs.nth(0).scrollIntoViewIfNeeded(); await tabs.nth(0).focus();
   await page.keyboard.press('ArrowRight');
@@ -55,7 +55,8 @@ test('tabs: a tab with a tooltip, clicked under the pointer, keeps --g-tab with 
   assert.ok(r.includes('--g-tab') && r.includes('--g-tip'), r);
 });
 
-test('select: opens as a listbox and picks an option', async () => {
+test('select: opens as a listbox and picks an option', async t => {
+  const page = await section(t, 'forms');
   const trigger = page.locator('#s-role + .g-select, .g-select').first().locator('.g-select__trigger');
   await trigger.scrollIntoViewIfNeeded(); await trigger.click();
   const opt = page.locator('[role="listbox"]:popover-open [role="option"]').filter({ hasText: 'Designer' }).first();
@@ -89,16 +90,18 @@ test('select: the markup of an option (a dimmed count at the right end) goes int
   assert.deepEqual(r, { first: u(3), dimmed: true, closed: u(4), list: [u(4), b(5)], open: [u(4), b(6)], column: true, end: true });
 });
 
-test('table: rows select, Clear empties the selection', async () => {
-  const t = page.locator('table[data-g-selectable]').first();
-  await t.scrollIntoViewIfNeeded();
-  const rows = t.locator('tbody tr'); await rows.nth(0).click();
-  assert.ok((await t.locator('tbody tr[aria-selected="true"]').count()) >= 1);
-  await t.locator('[data-g-clear]').click();
-  assert.equal(await t.locator('tbody tr[aria-selected="true"]').count(), 0);
+test('table: rows select, Clear empties the selection', async t => {
+  const page = await section(t, 'data');
+  const table = page.locator('table[data-g-selectable]').first();
+  await table.scrollIntoViewIfNeeded();
+  const rows = table.locator('tbody tr'); await rows.nth(0).click();
+  assert.ok((await table.locator('tbody tr[aria-selected="true"]').count()) >= 1);
+  await table.locator('[data-g-clear]').click();
+  assert.equal(await table.locator('tbody tr[aria-selected="true"]').count(), 0);
 });
 
-test('grid: columns are equal and every gap is --g-gap', async () => {
+test('grid: columns are equal and every gap is --g-gap', async t => {
+  const page = await section(t, 'layout');
   // the grid of the Grid section (the icon list above is a [data-grid] too, with a gap of its own); auto-fit collapses the empty tracks to 0px, the rest differ only by subpixel rounding
   const r = await page.evaluate(() => { const h = [...document.querySelectorAll('.sec__head h3')].find(e => e.textContent.trim() === 'Grid');
     const g = h.closest('.sec__head').nextElementSibling.querySelector('[data-grid]'), c = getComputedStyle(g);

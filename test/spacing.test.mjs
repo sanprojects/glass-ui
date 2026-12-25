@@ -40,11 +40,12 @@ const MEASURE = `(() => {
       if (axis && !dist) out.push({axis, gap: Math.round(gap*10)/10, allowed, at: path(c), a: path(kids[i-1]).split(' > ').pop(), b: path(kids[i]).split(' > ').pop()}); }
     for (const k of c.children) visit(k); };
   roots.forEach(visit); return out; })()`;
-let browser, found, page;
+let browser, found, page; const errors = [];
 
 before(async () => {
   browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.on('pageerror', e => errors.push(e.message));
   await page.goto('file://' + path.join(root, 'index.html')); await page.waitForTimeout(1200);
   await page.evaluate(() => Glass.init(document));
   found = await page.evaluate(MEASURE);
@@ -52,6 +53,8 @@ before(async () => {
 after(async () => { await browser.close(); });
 
 const onRhythm = r => r.gap === 0 || r.gap === 16 || (r.allowed === 8 && r.gap === 8) || (r.allowed === 'tight' && r.gap <= 4);
+
+test('the whole demo page runs without script errors', () => { assert.deepEqual(errors, []); });
 
 test('the demo has measurable layouts', () => { assert.ok(found.length > 150, 'measured ' + found.length + ' pairs'); });
 

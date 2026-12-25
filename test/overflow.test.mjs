@@ -2,29 +2,32 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { demo } from './demo.mjs';
 
-const page_url = 'file://' + path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../index.html');
 let browser, page; const errors = [];
 
 before(async () => {
   browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-  page = await browser.newPage({ viewport: { width: 1900, height: 1000 } });
-  page.on('pageerror', e => errors.push(e.message));
-  await page.goto(page_url); await page.waitForTimeout(1200);
+  page = await demo(browser, { width: 1900, height: 1000 }, ['navigation'], e => errors.push(e.message));
+  /* a bar stands: no transition runs in its box and four frames show the same places */
+  await page.evaluate(() => { window.__stands = async box => {
+    for (let same = 0, last = '', t = performance.now(); same < 4 && performance.now() - t < 3000;) {
+      await new Promise(r => requestAnimationFrame(r)); const now = [box, ...box.querySelectorAll('nav, nav *')].map(e => { const q = e.getBoundingClientRect(); return [q.left, q.width]; }).join();
+      same = now === last && !box.getAnimations({ subtree: true }).some(a => a.transitionProperty && a.playState === 'running') ? same + 1 : 0; last = now;
+    }
+  }; });
 });
 after(async () => { await browser.close(); });
 
 // the demo bar, set to a width; a bar settles in a few frames (its ResizeObserver, the grid's transition)
 const at = w => page.evaluate(async w => {
   const box = document.querySelector('.resizable'); box.style.maxWidth = 'none'; box.style.width = w + 'px'; box.scrollIntoView({ block: 'center' });
-  await new Promise(r => setTimeout(r, 500));
-  const nav = box.querySelector('nav[data-g-overflow]'), btn = nav.querySelector('[data-g-menu]'), vis = n => getComputedStyle(n).display !== 'none';
+  const nav = box.querySelector('nav[data-g-overflow]'); await window.__stands(box);
+  const btn = nav.querySelector('[data-g-menu]'), vis = n => getComputedStyle(n).display !== 'none';
   const right = nav.getBoundingClientRect().right - parseFloat(getComputedStyle(nav).paddingRight);
   return {
     field: nav.querySelector('.g-input-wrap').offsetWidth, menu: vis(btn),
-    spill: Math.max(...[...nav.children].filter(vis).map(c => c.getBoundingClientRect().right)) - right,
+    spill: (s => s < 1 ? 0 : s)(Math.max(...[...nav.children].filter(vis).map(c => c.getBoundingClientRect().right)) - right),   /* a part of a pixel is none */
     title: (t => ({ shown: vis(t), whole: t.scrollWidth <= t.clientWidth, off: t.hasAttribute('data-g-off') }))(nav.querySelector('[data-g-title]')),
     off: [...nav.querySelectorAll('[data-g-off]')].filter(n => n !== btn && !n.hasAttribute('data-g-title')).map(n => n.getAttribute('aria-label') || n.textContent.trim()),
     rows: [...document.querySelectorAll(btn.getAttribute('data-g-menu') + ' > [data-g-auto]')].map(n => n.textContent),
@@ -95,7 +98,7 @@ test('a row of the menu with the hidden attribute is not drawn', async () => {
 // a plain <nav> in .g-root: no attribute, no class
 const bare = w => page.evaluate(async w => {
   const nav = document.querySelector('nav[aria-label="Toolbar"]'), box = nav.parentElement; box.style.maxWidth = 'none'; box.style.minWidth = '0'; box.style.width = w + 'px'; box.scrollIntoView({ block: 'center' });
-  await new Promise(r => setTimeout(r, 500));
+  await window.__stands(box);
   const btn = nav.querySelector('[data-g-menu]'), vis = n => getComputedStyle(n).display !== 'none', right = nav.getBoundingClientRect().right - parseFloat(getComputedStyle(nav).paddingRight);
   return {
     mounted: nav.hasAttribute('data-g-overflow'), menu: !!btn && vis(btn),

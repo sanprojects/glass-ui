@@ -1031,16 +1031,17 @@ table[data-g-cols] :is(th, td) { max-width: none !important; }   /* set with the
 :is(.g-list:not([data-grid]), [data-columns]) { display: block; column-width: var(--g-col-min, 200px); column-count: var(--g-cap, 1); column-fill: balance; grid-auto-rows: auto; --g-cap: 99; }
 :is(.g-list:not([data-grid]), [data-columns]) > * { break-inside: avoid; }
 :is(.g-list:not([data-grid]), [data-columns]):where([data-g-cap="1"]) { --g-cap: 1; } :is(.g-list:not([data-grid]), [data-columns]):where([data-g-cap="2"]) { --g-cap: 2; } :is(.g-list:not([data-grid]), [data-columns]):where([data-g-cap="3"]) { --g-cap: 3; } :is(.g-list:not([data-grid]), [data-columns]):where([data-g-cap="4"]) { --g-cap: 4; } :is(.g-list:not([data-grid]), [data-columns]):where([data-g-cap="5"]) { --g-cap: 5; } :is(.g-list:not([data-grid]), [data-columns]):where([data-g-cap="6"]) { --g-cap: 6; }
-/* The same without the script, and until it runs; in Safari glass-ui.js counts the rows then (data-g-cap) and turns this media rule off, it is known by its width. Safari works a
+/* ":first-child + * + x" and not :nth-child(3), the same row: in Chrome a place among all the children makes every row be styled again each time one is put in or taken out (1000 rows).
+   The same without the script, and until it runs; in Safari glass-ui.js counts the rows then (data-g-cap) and turns this media rule off, it is known by its width. Safari works a
    :has(> :nth-child()) out again for every row of the list each time one row is put in or taken out: an update of a list of 1000 rows stood still for 5 s */
 @media (min-width: .13px) {
 :is(.g-list:not([data-grid]), [data-columns]) { --g-cap: 1; }
-:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :nth-child(3):not([hidden]))) { --g-cap: 2; }
-:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :nth-child(5):not([hidden]))) { --g-cap: 3; }
-:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :nth-child(7):not([hidden]))) { --g-cap: 4; }
-:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :nth-child(9):not([hidden]))) { --g-cap: 5; }
-:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :nth-child(11):not([hidden]))) { --g-cap: 6; }
-:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :nth-child(13):not([hidden]))) { --g-cap: 99; }
+:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :first-child + * + :not([hidden]))) { --g-cap: 2; }
+:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :first-child + * + * + * + :not([hidden]))) { --g-cap: 3; }
+:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :first-child + * + * + * + * + * + :not([hidden]))) { --g-cap: 4; }
+:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :first-child + * + * + * + * + * + * + * + :not([hidden]))) { --g-cap: 5; }
+:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :first-child + * + * + * + * + * + * + * + * + * + :not([hidden]))) { --g-cap: 6; }
+:is(.g-list:not([data-grid]), [data-columns]):where(:has(> :first-child + * + * + * + * + * + * + * + * + * + * + * + :not([hidden]))) { --g-cap: 99; }
 }
 .g-shell .g-list:not([data-grid]):has(> li[data-icon]) { column-count: 1; column-width: auto; }   /* a tree in a panel is one column */
 .g-list > li[hidden] { display: none; }

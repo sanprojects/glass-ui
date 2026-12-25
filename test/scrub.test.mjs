@@ -3,15 +3,12 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { demo } from './demo.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let browser, page;
 before(async () => {
   browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-  page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await page.goto('file://' + path.join(root, 'index.html')); await page.waitForTimeout(1200);
+  page = await demo(browser, { width: 1280, height: 900 }, ['forms']);
   await page.evaluate(() => Glass.init(document));
 });
 after(async () => { await browser.close(); });

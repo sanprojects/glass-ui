@@ -55,8 +55,9 @@
 /* Glass.morph measures the patched box at once, before the browser has told which of them are on the screen: for those reads they are all laid out
    (else a new or changed one stands at a guessed size, and what glides would aim wrong). Glass.morph marks only the [data-g-lazy] boxes it needs: switching them touches nothing else */
 [data-g-lazy][data-g-measure] { content-visibility: visible; }
-/* A long lazy list that an update left far from the viewport: not laid out nor styled while the update plays, or until it is scrolled near (Glass.morph marks it, gives it its height, takes the mark off) */
-[data-g-lazy][data-g-far] { content-visibility: auto; }
+/* A long lazy list that an update left far from the viewport: not laid out nor styled while the update plays, or until it is scrolled near (Glass.morph marks it, gives it its height, takes the mark off).
+   hidden and not auto: with auto Chrome styles all of the new rows once before it tells that the list is out of the viewport (4000 elements, ~37 ms in the frame the update starts in) */
+[data-g-lazy][data-g-far] { content-visibility: hidden; }
 /* A browser that does not keep up (glass-morph.js steps the motion down, <html data-g-motion>): the new words only tint; from step 2 what is
    new only appears (no fade: glass is never faded) */
 [data-g-motion] .g-morph-word { background: none; -webkit-text-fill-color: currentColor; animation: g-morph-word-calm var(--g-wave-run) ease-out; }
@@ -88,5 +89,5 @@ table[data-g-fit-measure] .g-reel__cell--gone { display: none; }   /* the column
 .g-reel__cell--new, .g-reel__cell--gone { animation-duration: var(--g-morph-reel); animation-timing-function: cubic-bezier(.12,.75,.25,1); animation-fill-mode: both; animation-delay: calc(var(--g-reel-d, 0ms) + var(--g-reel-shift, 0ms)); }
 .g-reel__cell--new { animation-name: g-reel-grow; }
 .g-reel__cell--gone { animation-name: g-reel-shrink; }
-/* a board in a huge table (the script marks it): its digits turn, but the cell does not change its width during the run: the width is laid out for the whole table every frame */
+/* a board in a huge table or a long list (the script marks it): its digits turn, but the cell does not change its width during the run: the width is laid out for the whole table or list every frame */
 .g-reel--still .g-reel__cell--new, .g-reel--still .g-reel__cell--gone { animation: none; }

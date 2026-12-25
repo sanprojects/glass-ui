@@ -157,6 +157,32 @@
         return null;
       };
     };
+    /* The rows of a long list (100 and more) that are out of the viewport, told roughly: one row of 16 is measured, and the rows between two that stand in one
+       column (the same left edge), both under the viewport or both above it, are out of it too, without a read of their own: ~60 reads for 1000 rows, and those of the
+       rows near the viewport. By the place and not by the number: in five columns row 200 is at the top of the second one. off(e): null when e is to be measured, else the
+       rect of the nearer of the two (good for "not on the screen" and which way, not for where); what is in such a row is told by it. One per batch of reads;
+       skipped: a skipper, the rows of a box the browser skips are not measured */
+    const offscreen = skipped => {
+      const out = new Map(), boxes = new Map(), drawn = r => r.width || r.height;
+      const sample = p => {
+        const c = p.children, n = c.length;
+        for (let i = 0, a = c[0].getBoundingClientRect(); i < n - 1;) {
+          const k = Math.min(i + 16, n - 1), b = c[k].getBoundingClientRect();
+          if (drawn(a) && drawn(b) && Math.abs(a.left - b.left) <= 1) {
+            const r = a.top >= innerHeight && b.top >= innerHeight ? (a.top < b.top ? a : b) : a.bottom <= 0 && b.bottom <= 0 ? (a.bottom > b.bottom ? a : b) : null;
+            if (r) for (let j = i; j <= k; j++) out.set(c[j], r);
+          }
+          i = k; a = b;
+        }
+      };
+      const within = p => {
+        if (!p) return null;
+        let r = boxes.get(p);
+        if (r === undefined) { boxes.set(p, r = within(p.parentElement) || out.get(p) || null); if (!r && p.childElementCount >= 100 && !(skipped && skipped(p.firstElementChild))) sample(p); }
+        return r;
+      };
+      return e => within(e.parentElement) || out.get(e) || null;
+    };
     function sig(el) {
       if (FORM.has(el.tagName)) return (el.getAttribute('name') || '') + '|' + (el.getAttribute('type') || '');
       return el.textContent.trim();
@@ -267,17 +293,22 @@
       document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">' +
         [1.5, 3, 5].map((v, i) => `<filter id="g-reel-blur-${i + 1}" x="-20%" y="-50%" width="140%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0 ${v}"/></filter>`).join('') + '</svg>');
     }
-    /* A table of thousands of cells: a digit that comes or goes does not widen / narrow its cell during the run (max-width lays the whole table out every frame, ~12 ms at 4000 rows):
-       it stands at its full width (the board is .g-reel--still), the digits turn as before */
-    const hugeTable = board => { const t = board.closest('table'); return !!t && t.rows.length * (t.rows[0] ? t.rows[0].cells.length || 1 : 1) >= 2000; };
+    /* A table of thousands of cells, a list of 100 rows and more: a digit that comes or goes does not widen / narrow its cell during the run (max-width lays the whole table or list out
+       every frame: ~12 ms at 4000 rows of a table, ~35 ms at 800 rows of a list in columns, for two such digits): it stands at its full width (the board is .g-reel--still), the digits turn as before */
+    const huge = board => {
+      const t = board.closest('table'); if (t) return t.rows.length * (t.rows[0] ? t.rows[0].cells.length || 1 : 1) >= 2000;
+      for (let p = board.parentElement; p; p = p.parentElement) if (p.childElementCount >= 100) return true;
+      return false;
+    };
     const el = (cls, text) => { const e = document.createElement('span'); e.className = cls; if (text != null) e.textContent = text; return e; };
     /* Replaces the text node `t` (a number) with a board of reels that shows `to` at the end. The characters are aligned to the right and a reel runs only
        where the digit changed. When it is over, the board is a plain text node again. */
-    function reel(t, to, T, late) {   /* late: the height of a line is read when it is armed, with the other reads (a read here, among the writes, would work the styles out again) */
+    const lineOf = e => { const cs = getComputedStyle(e); return parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 16) * 1.25; };
+    function reel(t, to, T, line) {   /* line: the height of a line of its host, when it was read before the patch */
       blurFilters();
       const from = t.nodeValue, n = Math.max(from.length, to.length), a = from.padStart(n, '\0'), b = to.padStart(n, '\0');
       const up = parseFloat(to.replace(/[^\d.]/g, '')) >= parseFloat(from.replace(/[^\d.]/g, ''));   /* the number grew: the reels run up */
-      const board = el('g-reel'); board.setAttribute('aria-label', to.trim()); board.setAttribute('role', 'text');
+      const board = el('g-reel'); if (line > 0) board.style.setProperty('--g-reel-h', line + 'px'); board.setAttribute('aria-label', to.trim()); board.setAttribute('role', 'text');
       let changed = 0;
       for (let i = n - 1; i >= 0; i--) {   /* right to left: the units run first */
         const o = a[i] === '\0' ? '' : a[i], c = b[i] === '\0' ? '' : b[i], cell = el('g-reel__cell'), size = el('g-reel__size', c || o || ' '), d = changed * T.reelStagger + 'ms';
@@ -298,14 +329,36 @@
       /* once it is in the DOM: it measures itself (a cell is as tall as a line of its host; a digit that comes or goes, as wide as it is) and returns
          what it writes. All the boards of an update read first and write after: a read after a write would lay the page out again, once per board
          (sanstv.ru/admin/online: a table of thousands of rows, a few dozen numbers turning, ~4 s of layout) */
-      board._arm = () => {
-        const cs = board.parentElement ? getComputedStyle(board.parentElement) : null, h = (cs && parseFloat(cs.lineHeight)) || (cs ? parseFloat(cs.fontSize) : 16) * 1.25;
-        const ws = $$('.g-reel__cell--new, .g-reel__cell--gone', board).map(c => [c, c.firstChild.getBoundingClientRect().width]), still = ws.length && hugeTable(board);
-        return () => { board.style.setProperty('--g-reel-h', h + 'px'); if (still) board.classList.add('g-reel--still'); else ws.forEach(([c, w]) => c.style.setProperty('--g-reel-w', w + 'px')); };
+      board._arm = () => {   /* a height that was right already is not written again, a width that will not be animated is not read: each of them is one more layout of the whole list */
+        const h = board.parentElement ? lineOf(board.parentElement) : 20, cells = $$('.g-reel__cell--new, .g-reel__cell--gone', board), still = cells.length && huge(board);
+        const ws = still ? [] : cells.map(c => [c, c.firstChild.getBoundingClientRect().width]);
+        return () => { if (h !== line) board.style.setProperty('--g-reel-h', h + 'px'); if (still) board.classList.add('g-reel--still'); ws.forEach(([c, w]) => c.style.setProperty('--g-reel-w', w + 'px')); };
       };
-      board._finish = () => { clearTimeout(board._timer); if (board.parentNode) { const p = board.parentNode, swap = () => { p._gRun = null; p.replaceChild(document.createTextNode(to), board); p.normalize(); }; sameCols([p], swap); unseen(p); } };   /* normalize: the text around a number that turned is one text again */
-      settled(() => { if (board.parentNode) board._timer = setTimeout(board._finish, T.reel + Math.max(changed - 1, 0) * T.reelStagger + 60); });
+      board._at = () => board.parentNode;
+      board._plain = () => { const p = board.parentNode; p._gRun = null; p.replaceChild(document.createTextNode(to), board); p.normalize(); };   /* normalize: the text around a number that turned is one text again */
+      board._finish = () => plainAgain([board]);
+      settled(() => { if (board.parentNode) finishTogether(board, T.reel + Math.max(changed - 1, 0) * T.reelStagger + 60); });
       return board;
+    }
+    /* What an update marked in the texts (the boards, the lit words) becomes plain text in one go, with the last of it; the lit words of an update whose numbers still turn wait for them.
+       It looks the same (a board that stands, a word whose wave is over); one by one, each of them had the whole list laid out once more (180 numbers in a list of 800 rows:
+       a dozen frames of ~30 ms, one after another). A mark: _at() the element its text is in (nothing when it is over), _plain() puts the text back */
+    function plainAgain(marks) {
+      const on = marks.filter(m => m._at()), ps = [...new Set(on.map(m => m._at()))]; if (!on.length) return;
+      sameCols(ps, () => on.forEach(m => { if (m._at()) m._plain(); })); ps.forEach(unseen);
+    }
+    let ending = null; const ends = new Set();   /* the marks of this frame; those that wait for their end */
+    function finishTogether(mark, ms) {
+      if (!ending) {
+        const e = ending = { marks: [], ms: 0, took: false };
+        ends.add(e);
+        setTimeout(() => { ending = null; setTimeout(() => {
+          ends.delete(e);
+          const next = e.took ? null : [...ends].pop();   /* once only: updates one after another would hold the marks for ever */
+          if (next) { next.took = true; next.marks.push(...e.marks); } else plainAgain(e.marks);
+        }, e.ms); });
+      }
+      ending.marks.push(mark); ending.ms = Math.max(ending.ms, ms);
     }
     /* A text in which only numbers changed ("5 мин" -> "6 мин", "Загружено 3 из 10" -> "Загружено 4 из 10"): the words and separators around the numbers stay,
        and each number that changed turns as a reel. The split keeps the numbers: the odd places of it are numbers, the even ones the text between them.
@@ -318,12 +371,12 @@
       return [a, b];
     }
     /* the new text as nodes: the text pieces as they are, a number that changed as a board. frag holds them, nodes and boards are the same things */
-    function reelsOf([a, b], T) {
+    function reelsOf([a, b], T, line) {
       const frag = document.createDocumentFragment(), nodes = [], boards = [];
       a.forEach((x, i) => {
         let n;
         if (i % 2 === 0 || x === b[i]) { if (!x) return; n = document.createTextNode(x); }
-        else { n = reel(document.createTextNode(x), b[i], T); boards.push(n); }
+        else { n = reel(document.createTextNode(x), b[i], T, line); boards.push(n); }
         nodes.push(n); frag.appendChild(n);
       });
       return { frag, nodes, boards };
@@ -360,8 +413,10 @@
       b.forEach((x, j) => { if (fresh[j] !== on) { out(); on = fresh[j]; at = pos; } run += x; pos += x.length; });
       out();
       const host = t.parentElement;
-      const finish = () => { clearTimeout(timer); host._gRun = null; sameCols([host], () => { spans.forEach(s => { if (s.parentNode) s.replaceWith(document.createTextNode(s.textContent)); }); if (host.isConnected) { host.normalize(); unseen(host); } }); };   /* plain text again, one node */
-      const timer = setTimeout(finish, ctx.T.word + 60);
+      let over = false;
+      const lit = { _at: () => over ? null : host, _plain: () => { over = true; host._gRun = null; spans.forEach(s => { if (s.parentNode) s.replaceWith(document.createTextNode(s.textContent)); }); if (host.isConnected) host.normalize(); } };   /* plain text again, one node */
+      const finish = () => plainAgain([lit]);
+      finishTogether(lit, ctx.T.word + 60);
       spans.forEach(s => { s._finish = finish; });
       ctx.words.push([host, finish]);
       return frag;
@@ -413,7 +468,7 @@
             node = t;
             if (t.nodeValue !== nk.nodeValue) {
               const parts = ctx.play && o.reel !== false && t.parentElement ? numSplit(t.nodeValue, nk.nodeValue) : null;   /* only numbers changed: they turn, the text around them stays */
-              if (parts && (ctx.view && ctx.view.has(t.parentElement) ? ctx.view.get(t.parentElement) : inView(t.parentElement))) { const d = reelsOf(parts, ctx.T); node = d.frag; (ctx.arms || (ctx.arms = [])).push(...d.boards); }   /* the old node stays at the cursor and goes below */
+              if (parts && (ctx.view ? ctx.view.get(t.parentElement) : inView(t.parentElement))) { const d = reelsOf(parts, ctx.T, ctx.view && ctx.view.get(t.parentElement)); node = d.frag; (ctx.arms || (ctx.arms = [])).push(...d.boards); }   /* the old node stays at the cursor and goes below */
               else if (ctx.play && o.flash !== false && t.parentElement && !faraway(ctx, t.parentElement) && (node = words(t, nk.nodeValue, ctx))) { /* the new words (the whole text when none is new) are marked; the old node goes below */ }
               else { node = t; t.nodeValue = nk.nodeValue; }
             }
@@ -503,24 +558,25 @@
        height. The mark goes once the update has played, one list after another while the browser is idle (release), or before that when the list comes near
        the viewport, or when the next update compares the trees */
     const count = l => +l.style.getPropertyValue('--g-items') || 0;
+    /* tells when a list that is skipped comes near the viewport (half a screen before it is there) */
+    const near = window.IntersectionObserver ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) unpark(e.target); }), { rootMargin: '50% 0px' }) : null;
     function unpark(l) {
       if (!l.hasAttribute('data-g-far')) return;
-      l.removeAttribute('data-g-far');
+      l.removeAttribute('data-g-far'); near.unobserve(l);
       if (l._gStyle != null) l.setAttribute('style', l._gStyle);   /* as the page wrote it: the same markup is the same list */
       l._gStyle = null;
     }
     function park(target) {
-      if (!kit.rowsHeight || !window.ContentVisibilityAutoStateChangeEvent) return;   /* the event tells when a list comes near: without it none is skipped */
-      const lists = $$('[data-g-lazy]', target).filter(l => count(l) && !l.closest('[data-g-fit]') && !l.querySelector('[data-g-lazy]'));
+      if (!near || !kit.rowsHeight) return;
+      const lists = $$('[data-g-lazy]', target).filter(l => count(l) && !l.closest('[data-g-fit]') && !l.querySelector('[data-g-lazy]') && !l.contains(document.activeElement));   /* nothing in a hidden list can hold the focus */
       if (lists.reduce((n, l) => n + count(l), 0) < 200) return;
       lists.forEach(l => { l._gStyle = l.getAttribute('style'); l.setAttribute('data-g-far', ''); });
       const hs = lists.map(l => kit.rowsHeight(l));
       lists.forEach((l, i) => { if (hs[i]) l.style.containIntrinsicBlockSize = hs[i] + 'px'; else unpark(l); });
       const rs = lists.map(l => l.getBoundingClientRect());
-      lists.forEach((l, i) => { if (rs[i].bottom > -innerHeight && rs[i].top < innerHeight * 2) unpark(l); });
+      lists.forEach((l, i) => { if (rs[i].bottom > -innerHeight && rs[i].top < innerHeight * 2) unpark(l); else if (l.hasAttribute('data-g-far')) near.observe(l); });
     }
     const release = target => whenIdle(() => { const l = !(RUN > performance.now()) && target.querySelector('[data-g-far]'); if (l) unpark(l); if (l || target.querySelector('[data-g-far]')) setTimeout(() => release(target), l ? 0 : Math.max(50, RUN - performance.now())); });
-    document.addEventListener('contentvisibilityautostatechange', e => { if (!e.skipped && e.target.nodeType === 1) unpark(e.target); }, true);
     addEventListener('resize', () => { const ls = $$('[data-g-far]'), hs = ls.map(l => kit.rowsHeight(l)); ls.forEach((l, i) => { if (hs[i]) l.style.containIntrinsicBlockSize = hs[i] + 'px'; }); }, { passive: true });
     const least = (...v) => v.reduce((m, x) => Math.abs(x) < Math.abs(m) ? x : m);   /* the value nearest to 0 */
     /* the tuning of a box (its custom properties, in ms), read once per update: a style read among the writes of the update would make the page work out its styles again */
@@ -557,8 +613,9 @@
           const at = new Map();   /* where in the viewport each element that is animated starts: the wave reaches it from there */
           const kept = [];   /* [element, its rect]: where what stays stands in the new layout, without the ghosts (see placed) */
           const cover = [];   /* [element, where it ends]: what comes in or glides, the ghosts under it are cut (see ctx.run) */
-          const enter = o.enter !== false ? ctx.entering.filter(e => { if ((ctx.floats && ctx.floats(e)) || said(e) || far(e)) return false; const r = e.getBoundingClientRect(); at.set(e, [r.left, r.top]); kept.push([e, r]); if (!onScreen(r)) return false; cover.push([e, r]); return true; }).slice(0, MAX) : [];
-          const hidden = ctx.words.filter(([host]) => far(host) || !inView(host));   /* marked words out of the viewport: plain text at once */
+          const off = offscreen();
+          const enter = o.enter !== false ? ctx.entering.filter(e => { if (far(e) || off(e) || (ctx.floats && ctx.floats(e)) || said(e)) return false; const r = e.getBoundingClientRect(); at.set(e, [r.left, r.top]); kept.push([e, r]); if (!onScreen(r)) return false; cover.push([e, r]); return true; }).slice(0, MAX) : [];
+          const hidden = ctx.words.filter(([host]) => far(host) || off(host) || !inView(host));   /* marked words out of the viewport: plain text at once */
           const box = target.getBoundingClientRect(), bs = getComputedStyle(target);
           const extra = bs.boxSizing === 'border-box' ? 0 : ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((v, k) => v + (parseFloat(bs[k]) || 0), 0);
           const inline = e => getComputedStyle(e).display === 'inline';   /* takes no transform: it is hidden by visibility */
@@ -567,7 +624,7 @@
             const raw = new Map(), gliding = new Map(), came = new Set();
             let running = null;   /* what the page moves in the layout: read once per flush (one layout, nothing starts between the rows), not for each row */
             ctx.moves.forEach((f, e) => {
-              if (!e.isConnected || !e.animate || far(e) || said(e, true) || (running || (running = movingNow())).has(e)) return;
+              if (!e.isConnected || !e.animate || far(e) || ((f.box || !onScreen(f)) && off(e)) || said(e, true) || (running || (running = movingNow())).has(e)) return;
               const l = e.getBoundingClientRect();
               kept.push([e, l]);
               /* where it went: by the side of it that stayed (the least of the moves of its two edges and its middle). One that only grew or shrank
@@ -599,7 +656,7 @@
           /* where each row that goes is drawn: in its parent, where it stood in it (the parent may have moved with the update), as the new ones are read */
           ctx.ghosts.forEach(g => { const p = g[1]; if (!p.isConnected) return; const pr = p.getBoundingClientRect(); g[7] = pr.left + p.clientLeft - p.scrollLeft + g[2]; g[8] = pr.top + p.clientTop - p.scrollTop + g[3]; });
           /* and the parents the ghosts go back into, with what is in them (their columns, their gaps) */
-          new Set(ctx.ghosts.map(g => g[1])).forEach(p => { if (!p.isConnected) return; kept.push([p, p.getBoundingClientRect()]); [...p.children].slice(0, MAX).forEach(c => kept.push([c, c.getBoundingClientRect()])); });
+          new Set(ctx.ghosts.map(g => g[1])).forEach(p => { if (!p.isConnected) return; kept.push([p, p.getBoundingClientRect()]); [...p.children].filter(c => !off(c)).slice(0, MAX).forEach(c => kept.push([c, c.getBoundingClientRect()])); });
           if (ctx.onRead) ctx.onRead();   /* a watched box reads where all of it stands now, against this same layout */
           /* what moves and what comes in finish together: one end for all, the later of the glide and the last staggered entry */
           const lag = Math.min(enter.length - 1, 9) * T.stagger, end = Math.max(enter.length ? T.enter + lag : 0, ctx.moves.size && o.move !== false ? T.move : 0) || T.move;
@@ -736,28 +793,27 @@
         target._morph = null;
         let ghosts = [];
         if (play) {   /* the reads before the patch, one layout for all of them: the height of the box, where the rows stand, where the leaving ones are */
-          const skipped = skipper();
+          const skipped = skipper(), off = offscreen(skipped);
           const box = target.getBoundingClientRect();
           ctx.h0 = box.height; ctx.h0Seen = onScreen(box); ctx.h0End = box.bottom;
           if (o.move !== false) {
-            const at = e => { const s = skipped(e); return s ? { box: s[0], at: s[1] } : e.getBoundingClientRect(); };
+            const at = e => { const r = off(e), s = r ? null : skipped(e); return s ? { box: s[0], at: s[1] } : r || e.getBoundingClientRect(); };
             g.claimed.forEach(e => { if (!ctx.moves.has(e)) ctx.moves.set(e, at(e)); });
             moved.forEach(e => { if (!ctx.moves.has(e) && e.isConnected) ctx.pre.set(e, at(e)); });
           }
-          if (o.flash !== false) {   /* what stands more than a screen away from the viewport: its words do not light up (they would be put back to plain text in flush, 3820 spans and animations in a table of 4000 rows) */
+          if (o.flash !== false) {   /* what is not on the screen: its words do not light up (they would be put back to plain text in flush, and the page laid out once more for that; what comes onto the screen comes in as a new one does) */
             const far = ctx.far = new WeakSet(), todo = [target];
             for (let p; (p = todo.pop());) for (const c of p.children) {
-              const s = skipped(c), r = s ? s[1] : c.getBoundingClientRect();
-              if (r.width || r.height) { if (r.bottom < -innerHeight || r.top > innerHeight * 2 || r.right < -innerWidth || r.left > innerWidth * 2) { far.add(c); continue; } }
-              if (!s) todo.push(c);
+              const f = off(c), s = f ? null : skipped(c), r = f || (s ? s[1] : c.getBoundingClientRect());
+              if ((r.width || r.height) && !onScreen(r)) far.add(c); else if (!s && !f) todo.push(c);
             }
           }
           if (o.reel !== false) {   /* where the numbers stand: asked in reconcile, after the writes, each read would lay the page out again (a table of thousands of cells: seconds) */
-            const view = ctx.view = new WeakMap(), w = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
-            for (let n; (n = w.nextNode());) { const h = n.parentElement; if (h && !view.has(h) && /\d/.test(n.nodeValue)) view.set(h, !skipped(h) && inView(h)); }
+            const view = ctx.view = new WeakMap(), w = document.createTreeWalker(target, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, n => n.nodeType === 1 && off(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
+            for (let n; (n = w.nextNode());) { const h = n.nodeType === 3 && n.parentElement; if (h && !view.has(h) && /\d/.test(n.nodeValue)) view.set(h, !skipped(h) && inView(h) && lineOf(h)); }
           }
           const flat = new Map(), isFlat = p => { if (!flat.has(p)) flat.set(p, getComputedStyle(p).position === 'static'); return flat.get(p); };
-          ghosts = leaving.slice(0, MAX).map(e => { const p = e.parentElement; if (!p || skipped(e) || said(e)) return null; const r = e.getBoundingClientRect(); if (!onScreen(r)) return null; const pr = p.getBoundingClientRect(); return [e, p, r.left - pr.left - p.clientLeft + p.scrollLeft, r.top - pr.top - p.clientTop + p.scrollTop, r.width, r.height, isFlat(p), r.left, r.top, getComputedStyle(e).display]; }).filter(Boolean);
+          ghosts = leaving.map(e => { const p = e.parentElement; if (!p || off(e) || skipped(e) || said(e)) return null; const r = e.getBoundingClientRect(); if (!onScreen(r)) return null; const pr = p.getBoundingClientRect(); return [e, p, r.left - pr.left - p.clientLeft + p.scrollLeft, r.top - pr.top - p.clientTop + p.scrollTop, r.width, r.height, isFlat(p), r.left, r.top, getComputedStyle(e).display]; }).filter(Boolean).slice(0, MAX);
         }
         /* the height of the last update, if it still runs, is let go now (it was read as where this one starts): the new height is then read as it
            is, not halfway, and the box gets its own overflow back at once (an event later, the next height would take the clip for its own) */

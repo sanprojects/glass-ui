@@ -374,7 +374,7 @@ test('page: a browser that does not keep up gets less motion, step by step, and 
     box.innerHTML = '<ul>' + Array.from({ length: 12 }, (_, i) => `<li data-key="m${i}">row ${i}</li>`).join('') + '</ul>';
     document.querySelector('main').prepend(box); await wait(1200);
     const ul = box.querySelector('ul'), glides = () => ul.querySelectorAll('li').length && [...ul.children].filter(li => li.getAnimations().some(a => a.id === 'g-morph')).length;
-    const update = async () => { ul.prepend(ul.lastElementChild); await wait(60); const n = glides(); await wait(1000); return n; };   /* a row moves to the top: the rest glide */
+    const update = async () => { ul.prepend(ul.lastElementChild); await wait(60); const n = glides(); for (let t = performance.now(); performance.now() - t < 1000 && box.getAnimations({ subtree: true }).length;) await wait(20); await wait(250); return n; };   /* a row moves to the top: the rest glide */
     const first = await update();
     let hog = true; const frame = () => { const t = performance.now(); while (performance.now() - t < 50); if (hog) requestAnimationFrame(frame); };
     requestAnimationFrame(frame);   /* every frame takes 50 ms: 20 frames a second */

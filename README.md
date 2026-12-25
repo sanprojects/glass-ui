@@ -180,6 +180,8 @@ npx playwright install chromium
 npm test
 ```
 
+`npm test` runs the parts of the test files side by side on a faster clock; `npm test page` runs one file, `npm test -- -t dialog` the tests with that word in their name. `npm run test:real` runs the same files one test after another on the real clock.
+
 ## Licence
 
 MIT
