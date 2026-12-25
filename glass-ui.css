@@ -19,6 +19,15 @@
   --g-success-text: #5FCE48;
   --g-danger-text: #ff9d96;
   --g-warning: #FFB340;
+  --g-warning-text: #ffd699;
+  /* Tones: the fill and the text of what carries a meaning by its colour (a badge, a cell of a game). One pair for each, the same everywhere; the values here are for a browser
+     without relative colours, the others work them out below from the theme and the accent */
+  --g-success-soft: #83cf9f; --g-success-on: #0b2c18;
+  --g-warning-soft: #d9b36a; --g-warning-on: #2f2404;
+  --g-danger-soft: #ee9d9d; --g-danger-on: #3d1718;
+  --g-tone-accent: 14%;                /* how much of the accent is in a tone: it leans to the accent and keeps its meaning */
+  --g-tone-soft: .8 .1; --g-tone-on: .27 .06;   /* lightness and chroma of the fill and of the text: the theme's */
+  --g-tone-alpha: .92;                 /* the fill lets the glass under it through */
 
   --g-ov: 255,255,255;                 /* overlay tint (hover, borders): white on dark, black on light */
   --g-ink: #fff;                       /* solid foreground fills: slider, progress, underline */
@@ -101,6 +110,12 @@
   --g-dur-lg: .6s;    /* a value changing: progress bar */
 }
 @supports (color: contrast-color(red)) { :root { --g-accent-fg: contrast-color(var(--g-accent)); } }
+@supports (color: oklch(from red l c h)) { :root {
+  --g-tone-ok: color-mix(in oklab, oklch(.72 .17 148), var(--g-accent) var(--g-tone-accent)); --g-tone-warn: color-mix(in oklab, oklch(.8 .16 84), var(--g-accent) var(--g-tone-accent)); --g-tone-bad: color-mix(in oklab, oklch(.64 .2 26), var(--g-accent) var(--g-tone-accent));
+  --g-success-soft: oklch(from var(--g-tone-ok) var(--g-tone-soft) h / var(--g-tone-alpha)); --g-success-on: oklch(from var(--g-tone-ok) var(--g-tone-on) h);
+  --g-warning-soft: oklch(from var(--g-tone-warn) var(--g-tone-soft) h / var(--g-tone-alpha)); --g-warning-on: oklch(from var(--g-tone-warn) var(--g-tone-on) h);
+  --g-danger-soft: oklch(from var(--g-tone-bad) var(--g-tone-soft) h / var(--g-tone-alpha)); --g-danger-on: oklch(from var(--g-tone-bad) var(--g-tone-on) h);
+} }
 
 /* Touch: bigger hit areas (44px is the least a fingertip can hit reliably). Desktop keeps 32 / 40 / 48. */
 @media (pointer: coarse) { :root { --g-press: .95; --g-h-sm: 36px; --g-h-md: 44px; --g-h-lg: 52px; } }
@@ -934,9 +949,10 @@ html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])) > aside [d
 /* ---------- Badge / chip ---------- */
 :where(:is(.g-root,[role="listbox"]) data) { position: relative; display: inline-flex; white-space: nowrap; flex: none; align-items: center; gap: var(--g-gap-inner); height: 28px; padding: 0 var(--g-inset); border-radius: var(--g-radius-pill); font-size: var(--g-fs-footnote); font-weight: 400; font-variant-numeric: tabular-nums; color: var(--g-text); background: var(--g-fill-strong); }
 :where(:is(.g-root,[role="listbox"]) data[data-variant="accent"]) { background: var(--g-accent); color: var(--g-accent-fg); --edge: rgba(255,255,255,.35); }
-:where(:is(.g-root,[role="listbox"]) data[data-variant="success"]) { background: rgba(95,206,72,.22); color: var(--g-success-text); --edge: rgba(95,206,72,.4); }
-:where(:is(.g-root,[role="listbox"]) data[data-variant="warning"]) { background: rgba(255,179,64,.22); color: #ffd699; --edge: rgba(255,179,64,.4); }
-:where(:is(.g-root,[role="listbox"]) data[data-variant="danger"]) { background: rgba(255,90,82,.24); color: #ffb9b4; --edge: rgba(255,90,82,.4); }
+:where(:is(.g-root,[role="listbox"]) data[data-variant="success"]) { background: var(--g-success-soft); color: var(--g-success-on); --edge: color-mix(in srgb, currentColor 35%, transparent); }
+:where(:is(.g-root,[role="listbox"]) data[data-variant="warning"]) { background: var(--g-warning-soft); color: var(--g-warning-on); --edge: color-mix(in srgb, currentColor 35%, transparent); }
+:where(:is(.g-root,[role="listbox"]) data[data-variant="danger"]) { background: var(--g-danger-soft); color: var(--g-danger-on); --edge: color-mix(in srgb, currentColor 35%, transparent); }
+:where(:is(.g-root,[role="listbox"]) data[data-size="sm"]) { justify-content: center; height: 22px; min-width: 30px; padding: 0 var(--g-gap-inner); font-size: var(--g-fs-caption); }   /* next to a word in a row */
 :where(:is(.g-root,[role="listbox"]) data)::after, .g-file__item::after, .g-clamp__btn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: var(--g-edge-w); pointer-events: none;
   background: linear-gradient(to bottom, var(--edge, rgba(255,255,255,.28)) 0%, transparent 85%);
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }

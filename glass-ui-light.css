@@ -4,7 +4,8 @@
 :is([data-theme="light"], :root:has([data-theme="light"])) {
   color-scheme: light;
   --g-page-bg: #e8f6ff;
-  --g-success-text: #12803f; --g-danger-text: #c4352d;
+  --g-success-text: #12803f; --g-danger-text: #c4352d; --g-warning-text: #8a5200;
+  --g-tone-soft: .9 .075; --g-tone-on: .42 .105; --g-tone-alpha: .92;
   --g-ov: 0,0,0; --g-ink: #1C1C1E; --g-ink-fg: #fff;
   --g-text: rgba(0,0,0,.88); --g-text-2: rgba(0,0,0,.70); --g-text-3: rgba(0,0,0,.6); --g-text-4: rgba(0,0,0,.54);
   --g-fill: rgba(255,255,255,.5); --g-fill-strong: rgba(255,255,255,.68); --g-fill-sticky: rgba(255,255,255,.7); --g-fill-tip: rgba(250,250,252,.62);
@@ -21,7 +22,7 @@
 }
 :is([data-theme="light"], :root:has([data-theme="light"])) .g-scene, :is([data-theme="light"], :root:has([data-theme="light"])) input[type="date"], :is([data-theme="light"], :root:has([data-theme="light"])) input[type="time"], :is([data-theme="light"], :root:has([data-theme="light"])) input[type="datetime-local"], :is([data-theme="light"], :root:has([data-theme="light"])) input[type="month"] { color-scheme: light; }
 :is([data-theme="light"], :root:has([data-theme="light"])) select:not([multiple]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-opacity='.62' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
-:is([data-theme="light"], :root:has([data-theme="light"])) :is(.g-badge--warning, data[data-variant="warning"]) { color: #8a5200; }
+:is([data-theme="light"], :root:has([data-theme="light"])) .g-badge--warning { color: #8a5200; }
 :is([data-theme="light"], :root:has([data-theme="light"])) .g-badge--danger { color: #a3261f; }
 
 /* Scene backgrounds in light */
@@ -29,5 +30,7 @@
 :is([data-theme="light"], :root:has([data-theme="light"])) .g-scene--gradient { background: radial-gradient(60% 50% at 20% 15%, #9cc4ff 0%, transparent 60%), radial-gradient(50% 50% at 85% 20%, #ffc2d9 0%, transparent 60%), radial-gradient(60% 60% at 70% 90%, #9be8dc 0%, transparent 60%), #e8eefb; }
 
 /* Reduced transparency and more contrast, light theme (the dark rules for :root live in glass-ui.css) */
+/* the tones of the badges in a browser without relative colours (the others work them out from the theme and the accent: glass-ui.css) */
+@supports not (color: oklch(from red l c h)) { :is([data-theme="light"], :root:has([data-theme="light"])) { --g-success-soft: #c9efcd; --g-success-on: #0f5a28; --g-warning-soft: #fae0ae; --g-warning-on: #654700; --g-danger-soft: #ffd6d0; --g-danger-on: #8f1f19; } }
 @media (prefers-reduced-transparency: reduce) { :is([data-theme="light"], :root:has([data-theme="light"])) { --g-blur: none; --g-fill: #eef1f7; --g-fill-strong: #e4e8f1; --g-fill-selected: #d9dfeb; --g-fill-tip: #f4f5f8; } }
 @media (prefers-contrast: more) { :is([data-theme="light"], :root:has([data-theme="light"])) { --g-text-2: rgba(0,0,0,.84); --g-text-3: rgba(0,0,0,.72); --g-text-4: rgba(0,0,0,.6); --g-line: rgba(0,0,0,.4); --g-fill-recessed: rgba(0,0,0,.14); } }
