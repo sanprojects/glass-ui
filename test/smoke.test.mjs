@@ -324,7 +324,7 @@ test('watch: a digit that comes into a table of thousands of cells does not wide
   assert.deepEqual({ cell: small.cell, still: small.still, widthAnimated: small.widthAnimated, turning: small.turning }, { cell: true, still: false, widthAnimated: true, turning: true });
 });
 
-test('watch: a number that has turned (the same count of digits) goes back to text without fitting the table again; one that gained a digit does fit it', async () => {
+test('watch: a number that has turned (the same count of digits) goes back to text without fitting the table again; so does one that gained a digit: the update fitted the columns for it', async () => {
   const probe = (from, to) => `
     Glass.morph.motion(0);
     box.classList.add('g-root'); const wrap = document.createElement('div'); box.appendChild(wrap);
@@ -340,11 +340,13 @@ test('watch: a number that has turned (the same count of digits) goes back to te
     const g0 = fit(), w0 = n.getBoundingClientRect().width;
     for (let i = 0; i < 80 && box.querySelector('.g-reel'); i++) await new Promise(r => setTimeout(r, 50));   // over
     await new Promise(r => setTimeout(r, 200));
-    out.refit = fit() !== g0; out.over = !box.querySelector('.g-reel'); out.text = n.textContent; out.dw = Math.abs(n.getBoundingClientRect().width - w0);`;
+    out.refit = fit() !== g0; out.over = !box.querySelector('.g-reel'); out.text = n.textContent; out.dw = Math.abs(n.getBoundingClientRect().width - w0);
+    const w1 = n.getBoundingClientRect().width; Glass.fitTable(t); out.off = Math.abs(n.getBoundingClientRect().width - w1);`;
   const same = await watched('', probe(41, 42), 100), more = await watched('', probe(9, 10), 100);
   assert.deepEqual({ turning: same.turning, over: same.over, text: same.text, refit: same.refit }, { turning: true, over: true, text: '42 pcs', refit: false });
   assert.ok(same.dw < 0.5, 'the board is as wide as the text that takes its place: ' + same.dw);
-  assert.deepEqual({ turning: more.turning, over: more.over, text: more.text, refit: more.refit }, { turning: true, over: true, text: '10 pcs', refit: true });
+  assert.deepEqual({ turning: more.turning, over: more.over, text: more.text, refit: more.refit }, { turning: true, over: true, text: '10 pcs', refit: false });
+  assert.ok(more.off < 0.5, 'the column is as wide as a fresh fit makes it: ' + more.off);
 });
 
 test('watch: rows taken out and put in one by one (as a framework does), and a row moved: only those animate, the moved one glides', async () => {

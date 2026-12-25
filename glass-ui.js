@@ -1558,20 +1558,48 @@
       if (x.firstElementChild) $$('[data-g-fit]', x).forEach(one);
     }))).observe(document.documentElement, { childList: true, subtree: true });
   }
+  /* A short list in columns: no more of them than keep two rows in each (1-2 rows: 1 column, 3-4: 2 ... 11-12: 6), as data-g-cap; from 13 rows on as many as fit, no attribute.
+     Counted by the rows that are shown, a hidden one is the last (the rules of the stylesheet that do it without a script: the 3rd, 5th ... 13th row is there and is shown).
+     Safari only: there those rules make every row that comes or goes slow, so they are turned off once the lists are counted (the page is styled once more for it, which
+     no other browser needs). A stylesheet of another origin cannot be read: its rules stay on and say the same */
+  const COLS = '.g-list:not([data-grid]), [data-columns]';
+  const cap = l => {
+    let n = 7; for (; n > 1; n--) { const r = l.children[2 * n - 2]; if (r && !r.hidden) break; }
+    if (n > 6) l.removeAttribute('data-g-cap'); else if (l.getAttribute('data-g-cap') !== String(n)) l.setAttribute('data-g-cap', n);
+  };
+  let caps = root => {};
+  function listCaps() {
+    if (!window.MutationObserver || !window.CSS || !CSS.supports('font', '-apple-system-body')) return;
+    caps = root => { const up = root.closest && root.closest(COLS); if (up) cap(up); $$(COLS, root).forEach(cap); };
+    const off = () => { for (const s of document.styleSheets) try { for (const r of s.cssRules) if (r.media && /^\(min-width:\s*0?\.13px\)$/.test(r.media.mediaText)) r.media.mediaText = 'not all'; } catch (e) { /* another origin */ } };
+    new MutationObserver(recs => {
+      const ls = new Set();
+      recs.forEach(r => {
+        const l = r.type === 'attributes' ? r.target.parentElement : r.target; if (l && l.matches && l.matches(COLS)) ls.add(l);
+        r.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches(COLS)) ls.add(n); if (n.firstElementChild) $$(COLS, n).forEach(x => ls.add(x)); });
+      });
+      ls.forEach(cap);
+    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    caps(document); off();
+    if (document.readyState !== 'complete') addEventListener('load', off, { once: true });   /* a stylesheet that came later */
+  }
   /* Table columns fit their box (every table of a .g-root; data-no-fit, data-wrap and data-scroll-body leave it alone). A table that fits shows its columns as the browser sizes them.
      One that is wider than its box is cut the fair way (one that fits keeps the proportions of its columns): a column that needs less than its equal share keeps all of its width (an address, a count, a flag),
      the room that is left is shared between the wide columns (a URL, a title) in proportion to the width they ask for, and what does not fit ends with an ellipsis.
      It is a <colgroup> with percentages and table-layout: fixed, so it follows the box; it is made again when the box is resized, rows come or go, the fonts load. */
   const FIT_T = '.g-root table:not([data-scroll-body]):not([data-no-fit]):not([data-wrap])';
-  function tableFit(t) {
+  function tableFit(t, room) {   /* room: the width of its box, when it is known without a layout */
     if (!t.isConnected || !t.parentElement || !t.tBodies[0] || t.closest('[data-no-fit], [data-wrap]')) return;
     /* the cells of a row that the table lays out: not the ghosts of cells that go (glass-morph puts them in the row, out of the flow, while they fade) */
     const cells = r => [...r.cells].filter(c => !c.classList.contains('g-morph-ghost'));
-    const row = [...t.tBodies[0].rows].find(r => cells(r).length > 1 && !cells(r).some(c => c.colSpan > 1)); if (!row) return;
-    const old = t.querySelector(':scope > colgroup[data-g-fit]'); if (old) old.remove();
+    const row = [...t.tBodies[0].rows].find(r => !r.hidden && cells(r).length > 1 && !cells(r).some(c => c.colSpan > 1)); if (!row) return;
+    /* the room is read while the last fit still holds the table: its columns take what the box has and ask for nothing (an update has dropped the inline style) */
+    const old = t.querySelector(':scope > colgroup[data-g-fit]'); if (old && t.style.tableLayout !== 'fixed') t.style.tableLayout = 'fixed';
+    let avail = room; if (avail === undefined) { const cs = getComputedStyle(t.parentElement); avail = t.parentElement.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }
+    if (old) old.remove();
     t.style.tableLayout = '';
-    const cs = getComputedStyle(t.parentElement), avail = t.parentElement.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    if (avail <= 0) return;
+    if (avail <= 0) { t.removeAttribute('data-g-cols'); return; }
+    if (!t.hasAttribute('data-g-cols')) owns(t, 'data-g-cols').setAttribute('data-g-cols', '');
     t.setAttribute('data-g-fit-measure', '');   /* CSS: as wide as the content asks, no cell is cut (not glass-morph's data-g-measure: the same name on <main> invalidated every cell under it) */
     const w = cells(row).map(c => c.getBoundingClientRect().width);
     t.removeAttribute('data-g-fit-measure');
@@ -1590,10 +1618,18 @@
     t.insertBefore(cg, t.firstChild); t.style.tableLayout = 'fixed';
   }
   /* a table that glass-morph has just fitted in an update: what changed in it so far is in that fit, the frame after it need not fit it again (4000 rows: ~230 ms of layout) */
-  let fitted = t => {}, quiet = (n, fn) => fn();
+  let fitted = t => {}, quiet = (n, fn) => fn(), roomOf = t => undefined;
   function fitTables() {
     const todo = new Set(); let raf = 0; const watchers = new WeakMap();
-    fitted = t => { todo.delete(t); const mo = watchers.get(t); if (mo) mo.takeRecords(); };
+    /* box -> the width of its content and the height of its table, as the ResizeObserver told them last; fits: the tables fitted for the frame that is about to be laid out */
+    const sizes = new WeakMap(), fits = new Set();
+    fitted = t => {
+      todo.delete(t); const mo = watchers.get(t); if (mo) mo.takeRecords();
+      if (fits.has(t)) return;
+      fits.add(t);   /* after that frame its height is the one it was fitted at (the box, whose height is animated, may not have told of it) */
+      requestAnimationFrame(() => setTimeout(() => { fits.delete(t); const s = sizes.get(t.parentElement); if (s) s[1] = t.offsetHeight; }));
+    };
+    roomOf = t => { const s = sizes.get(t.parentElement); return s && s[0] > 0 ? s[0] : undefined; };
     /* fn changes the content of a table in a way that cannot change its columns (a number that has turned goes back to the plain text of the same width): no fit for it.
        What was waiting in the observer before fn is not fn's: it still brings the fit */
     quiet = (n, fn) => {
@@ -1602,8 +1638,14 @@
       if (mo.takeRecords().length) later(t);
       fn(); mo.takeRecords();
     };
-    const later = t => { todo.add(t); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const l = [...todo]; todo.clear(); l.forEach(tableFit); }); };
-    const ro = window.ResizeObserver ? new ResizeObserver(es => es.forEach(e => { const t = e.target.querySelector(':scope > table'); if (t) later(t); })) : null;
+    const later = t => { todo.add(t); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const l = [...todo]; todo.clear(); l.forEach(t => { tableFit(t); fits.add(t); }); setTimeout(() => l.forEach(t => fits.delete(t))); }); };
+    /* its box took another width: a new fit. Another height of the table (rows were hidden or shown) too, unless the table was fitted for this very frame;
+       not another height of the box alone (glass-morph.js animates it: a fit in every frame) */
+    const ro = window.ResizeObserver ? new ResizeObserver(es => es.forEach(e => {
+      const t = e.target.querySelector(':scope > table'); if (!t) return;
+      const was = sizes.get(e.target), now = [e.contentRect.width, t.offsetHeight]; sizes.set(e.target, now);
+      if (!was || Math.abs(was[0] - now[0]) > .5 || (was[1] !== now[1] && !fits.has(t))) later(t);
+    })) : null;
     const seen = new WeakSet();
     const one = t => {
       if (!t.matches(FIT_T)) return;
@@ -1733,7 +1775,7 @@
   }
   function start() {
     addressForms();   /* first: its snapshot of <main> is the markup as it came, before anything here builds its parts */
-    fixedFrame(); shellResize(); fitLate(); newRows(); busyForms(); fitTables();
+    listCaps(); fixedFrame(); shellResize(); fitLate(); newRows(); busyForms(); fitTables();
     hints(document);   // the "?" markers take room in their elements: add them before the first paint, so nothing shifts when they would appear later
     ['pointerover', 'pointerdown', 'keydown', 'focusin', 'click'].forEach(t => { document.addEventListener(t, lazy, true); });
     requestAnimationFrame(() => {
@@ -2704,6 +2746,7 @@
   global.Glass = Object.assign(global.Glass || {}, {
     init, animate, busy, fileProgress, ruler, setTheme, toast, setProgress, validate, nav: navAuto, syncClock,
     fit: box => { if (box._gFit) box._gFit(); else mount1(box, ['[data-g-fit]', initFit]); },   /* measure a [data-g-fit] box now (glass-morph.js, in the reads of an update) */
+    caps: root => caps(root),   /* the columns of the short lists in a box are counted now (glass-morph.js, before the reads of an update) */
     quiet: (n, fn) => quiet(n, fn),   /* fn changes a table in a way that cannot change its columns: it needs no fit (glass-morph.js, a reel that is over) */
     /* the height of a list of rows (.g-list with its count in --g-items) with nothing in it laid out: the columns that fit in its box, as the list lays them
        out, --g-list-row-h a row; 0 when it cannot be told (glass-morph.js: a list far from the viewport is not laid out for an update) */
@@ -2714,7 +2757,10 @@
       const cols = grid ? cs.gridTemplateColumns.split(' ').length : Math.max(1, Math.min(cap || Infinity, cw ? Math.floor((w + gap) / (cw + gap) + .001) : cap || 1)), rows = Math.ceil(n / cols);
       return w > 0 ? rows * parseFloat(h) + (grid ? (rows - 1) * px('rowGap') : 0) : 0;
     },
-    fitTable: t => { if (t.matches(FIT_T)) { tableFit(t); fitted(t); } },   /* the columns of a table fit its box now (glass-morph.js, in the reads of an update) */
+    /* the columns of a table fit its box now (glass-morph.js, in the reads of an update). The width of the box is the one of the last frame: reading it would lay the
+       patched page out once more, and if the update changes it, the ResizeObserver brings another fit. done: only what was put in since the fit is told off
+       (the rows that fade out, out of the flow) */
+    fitTable: (t, done) => { if (t.matches(FIT_T)) { if (!done) tableFit(t, roomOf(t)); fitted(t); } },
     /* for glass-morph.js: the kit's parts that run by themselves (their own animations, built and changed by the kit): not content to animate */
     morphSkip: (global.Glass && global.Glass.morphSkip ? global.Glass.morphSkip + ', ' : '') +   /* what the page set before (ads, other scripts' widgets) stays */
       '.g-select, .g-tooltip, .g-toasts, .g-more, .g-clamp__btn, .g-ruler, .g-shell-resize, .g-input-wrap, .g-busy-bar, .g-busy-lines, [data-g-pager], [data-g-file], ' +

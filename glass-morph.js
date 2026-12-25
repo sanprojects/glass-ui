@@ -56,7 +56,10 @@
     const KEEP = new Set(['data-new', 'data-g-new', 'data-g-attrs']);    /* entrance markers of the rows; what a script owns */
     const NUM = /^[\d\s., ]*\d[\d\s., ]*%?$/, MAX = 300;   /* a number, with a percent sign after it */
     /* the numbers of a box are the same things with new values only when nothing but digits differs in its text (another row of a list has other words) */
-    const sameButDigits = (a, b) => a.textContent.replace(/[\d\s.,%]/g, '') === b.textContent.replace(/[\d\s.,%]/g, '');
+    /* fn takes the parts of an update out of tables, and their columns stay as they are (they were fitted without those parts): no fit after it */
+    const sameCols = (ns, fn) => { const ts = new Map(); if (kit.quiet) ns.forEach(n => { const t = n.closest('table'); if (t) ts.set(t, n); }); [...ts.values()].reduce((f, n) => () => kit.quiet(n, f), fn)(); };
+    const undigit = e => e.textContent.replace(/[\d\s.,%]/g, '');
+    const sameButDigits = (a, b) => undigit(a) === undigit(b);
     /* the paired elements stand in another order than before: they are moved, not only changed */
     const reordered = ps => ps.slice().sort((a, b) => a[0] - b[0]).some((p, k, a) => k && p[1] < a[k - 1][1]);
     const isNum = e => !e.children.length && NUM.test(e.textContent);
@@ -218,13 +221,16 @@
       Object.keys(groups).forEach(tag => {
         const g = groups[tag], oc = g.o.filter(i => box(oldL[i])), nc = g.n.filter(j => newL[j].children.length);
         /* boxes are walked into in order, but only a box of the same kind (its first class): a list does not turn into the "nothing found" card */
-        const kind = e => e.classList[0] || '', queue = {};
+        const kind = e => e.classList[0] || '', queue = new Map();
         /* a list row is its text: a row with other words is another row (it slides in, the old one out), not this one with a new text; only its numbers may change (a counter).
            Two elements that each have an id, another one, are two things: never one by its place (sanstv.ru/admin/online: a visitor's row that came from
            far below, not read before, was paired with the row of a visitor who left, and glided from that one's place) */
         const same = (a, b) => !(a.id && b.id && a.id !== b.id) && (a.tagName !== 'LI' || sameButDigits(a, b));
-        nc.forEach(j => (queue[kind(newL[j])] = queue[kind(newL[j])] || []).push(j));
-        oc.forEach(i => { const q = queue[kind(oldL[i])], k = q ? q.findIndex(j => same(oldL[i], newL[j])) : -1; if (k >= 0) { const j = q.splice(k, 1)[0]; pairs.push([i, j]); usedO[i] = usedN[j] = 1; } });
+        /* the first of the new ones that is the same thing (same, above), from a queue of those with its words: not each old row against each new one
+           (400 changed rows of a list of 1000: 80 ms of the frame an update starts in) */
+        const bin = e => kind(e) + (e.tagName === 'LI' ? '|' + undigit(e) : '');
+        nc.forEach(j => { const b = bin(newL[j]), q = queue.get(b); if (q) q.push(j); else queue.set(b, [j]); });
+        oc.forEach(i => { const q = queue.get(bin(oldL[i])), id = oldL[i].id, k = !q || !q.length ? -1 : id ? q.findIndex(j => !newL[j].id || newL[j].id === id) : 0; if (k >= 0) { const j = q.splice(k, 1)[0]; pairs.push([i, j]); usedO[i] = usedN[j] = 1; } });
         const ol = g.o.filter(i => !usedO[i]), nl = g.n.filter(j => !usedN[j]);
         const one = ol.length === 1 && nl.length === 1 && same(oldL[ol[0]], newL[nl[0]]) && (kind(oldL[ol[0]]) === kind(newL[nl[0]]) || (!oldL[ol[0]].children.length && !newL[nl[0]].children.length));   /* one for one: a leaf, or a box of the same kind */
         if (one) { pairs.push([ol[0], nl[0]]); usedO[ol[0]] = usedN[nl[0]] = 1; }
@@ -297,8 +303,7 @@
         const ws = $$('.g-reel__cell--new, .g-reel__cell--gone', board).map(c => [c, c.firstChild.getBoundingClientRect().width]), still = ws.length && hugeTable(board);
         return () => { board.style.setProperty('--g-reel-h', h + 'px'); if (still) board.classList.add('g-reel--still'); else ws.forEach(([c, w]) => c.style.setProperty('--g-reel-w', w + 'px')); };
       };
-      const flat = !board.querySelector('.g-reel__cell--new, .g-reel__cell--gone');   /* no digit comes or goes: the board is as wide as the text that takes its place */
-      board._finish = () => { clearTimeout(board._timer); if (board.parentNode) { const p = board.parentNode, swap = () => { p._gRun = null; p.replaceChild(document.createTextNode(to), board); p.normalize(); }; if (flat && kit.quiet) kit.quiet(p, swap); else swap(); unseen(p); } };   /* normalize: the text around a number that turned is one text again */
+      board._finish = () => { clearTimeout(board._timer); if (board.parentNode) { const p = board.parentNode, swap = () => { p._gRun = null; p.replaceChild(document.createTextNode(to), board); p.normalize(); }; sameCols([p], swap); unseen(p); } };   /* normalize: the text around a number that turned is one text again */
       settled(() => { if (board.parentNode) board._timer = setTimeout(board._finish, T.reel + Math.max(changed - 1, 0) * T.reelStagger + 60); });
       return board;
     }
@@ -355,7 +360,7 @@
       b.forEach((x, j) => { if (fresh[j] !== on) { out(); on = fresh[j]; at = pos; } run += x; pos += x.length; });
       out();
       const host = t.parentElement;
-      const finish = () => { clearTimeout(timer); host._gRun = null; spans.forEach(s => { if (s.parentNode) s.replaceWith(document.createTextNode(s.textContent)); }); if (host.isConnected) { host.normalize(); unseen(host); } };   /* plain text again, one node */
+      const finish = () => { clearTimeout(timer); host._gRun = null; sameCols([host], () => { spans.forEach(s => { if (s.parentNode) s.replaceWith(document.createTextNode(s.textContent)); }); if (host.isConnected) { host.normalize(); unseen(host); } }); };   /* plain text again, one node */
       const timer = setTimeout(finish, ctx.T.word + 60);
       spans.forEach(s => { s._finish = finish; });
       ctx.words.push([host, finish]);
@@ -464,7 +469,7 @@
         if (!byParent.has(p)) byParent.set(p, []);
         byParent.get(p).push(e);
       });
-      if (all.length) settled(() => setTimeout(() => all.forEach(e => e._done()), until));   /* a timer, not the end of the animation: one in a hidden pane does not finish */
+      if (all.length) settled(() => setTimeout(() => sameCols([...byParent.keys()], () => all.forEach(e => e._done())), until));   /* a timer, not the end of the animation: one in a hidden pane does not finish */
       return byParent;
     }
     /* The ghosts are back in their parents, out of the flow: they push nothing, but selectors still see them (:has(), :empty, :last-child,
@@ -537,6 +542,7 @@
           /* after the patch the browser has not yet told which [data-g-lazy] boxes are on the screen (it does so in the next frame) and lays out
              a new or changed one at a guessed or stale size: while these reads run, all of them are laid out as they are (data-g-measure, the kit's CSS) */
           const scope = ctx.scope || [target];   /* the watched page: only where it changed */
+          if (kit.caps && !ctx.patched) scope.forEach(kit.caps);
           const parked = new Set($$('[data-g-far]', target)), far = e => { if (parked.size) for (let p = e; p; p = p.parentElement) if (parked.has(p)) return true; return false; };   /* in a list far from the viewport (park): not on the screen, a read of it would lay it out */
           if (parked.size) ctx.ghosts = ctx.ghosts.filter(g => !far(g[1]));
           /* a lazy list that tells its row count (--g-items) and stands far from the viewport has its real height without being laid out, and nothing in it is read: it stays skipped */
@@ -546,7 +552,8 @@
           /* the columns of a [data-g-fit] take the width of the new words first (else they would after this, and the rows would not end where they are read) */
           new Set(scope.flatMap(s => [...$$('[data-g-fit]', s), s.closest('[data-g-fit]')])).forEach(b => { if (b) fitBox(b); });
           /* so do the columns of a table (the kit's colgroup: else the new rows are read at the browser's widths, and the cells jump to the kit's in the next frame) */
-          if (kit.fitTable) new Set(scope.flatMap(s => [...$$('table', s), s.closest('table')])).forEach(t => { if (t) kit.fitTable(t); });
+          const tables = kit.fitTable ? [...new Set(scope.flatMap(s => [...$$('table', s), s.closest('table')]))].filter(Boolean) : [];
+          tables.forEach(t => kit.fitTable(t));
           const at = new Map();   /* where in the viewport each element that is animated starts: the wave reaches it from there */
           const kept = [];   /* [element, its rect]: where what stays stands in the new layout, without the ghosts (see placed) */
           const cover = [];   /* [element, where it ends]: what comes in or glides, the ghosts under it are cut (see ctx.run) */
@@ -648,6 +655,7 @@
             if (p && q && Math.min(p[0] + a[3].width, q[0] + m.width) - Math.max(p[0], q[0]) > 2 && Math.min(p[1] + a[3].height, q[1] + m.height) - Math.max(p[1], q[1]) > 2) a[5] = away[j][5] = true; } });
           if (ctx.ghosts.length) placed(ghost(ctx.ghosts, ctx.run, ctx.until, ctx.wave), kept);
           if (ctx.onWrite) ctx.onWrite();
+          tables.forEach(t => kit.fitTable(t, true));   /* the ghosts and the markers of this update change no column: no second fit for them */
           /* the entering rows keep their class until two frames and end + 50 ms from now (see below), the new words run --g-morph-word */
           RUN = Math.max(RUN, performance.now() + Math.max(ctx.until, ctx.words.length ? T.word : 0) + 150);
           if (enter.length || glide.length || away.length || ctx.ghosts.length || ctx.words.length || ctx.reels) gauge(Math.max(end, ctx.reels ? T.reel : 0, 300), ctx.probe);   /* does the browser keep up with it */
@@ -705,6 +713,7 @@
       const m = motion();
       o = tame(o, m);   /* a browser that does not keep up: less motion */
       if (typeof next === 'string') { const tmp = target.cloneNode(false); tmp.innerHTML = next; next = tmp; }
+      if (kit.caps) kit.caps(next);   /* as the lists of the page have it: one that did not change is the same */
       if (!target.hasAttribute('data-g-no-enter')) target.setAttribute('data-g-no-enter', '');   /* the morph brings in its own new rows: the generic entrance of .g-list rows stays out */
       $$('.g-reel, .g-morph-word', target).forEach(b => { if (b._finish) b._finish(); });
       $$('.g-morph-ghost', target).forEach(e => { if (e._done) e._done(); else e.remove(); });   /* what was fading out of the last update is gone now */   /* a board that still turns is the plain number now, marked words plain text */
@@ -760,10 +769,11 @@
         for (let i = gone.length; i--;) { const e = gone[i], p = e.parentNode; if (p) { p.removeChild(e); if (!p.children.length) HOLLOW.add(p); } }
         $$('[data-g-far]', target).forEach(unpark);
         reconcile(target, next, o, ctx);
+        if (kit.caps) kit.caps(target);
         if (play) park(target);   /* before anything is read of the new page */
         if (ctx.arms) { const writes = ctx.arms.map(b => b._arm()); writes.forEach(w => w()); ctx.arms = null; }
         G = null; R = null;
-        if (play) { ctx.flush(); if (target.querySelector('[data-g-far]')) release(target); }   /* the ghosts go in there, after its reads */
+        ctx.patched = true; if (play) { ctx.flush(); if (target.querySelector('[data-g-far]')) release(target); }   /* the ghosts go in there, after its reads */
         wrote(target, ctx.until || 0);
         resolve(true);
       });
