@@ -53,7 +53,12 @@
   const morph = (() => {
     const SKIP = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT']);   /* never paired, never animated */
     const FORM = new Set(['INPUT', 'TEXTAREA', 'SELECT']);               /* the user's value is not touched, they are not walked into */
-    const KEEP = new Set(['data-new', 'data-g-new', 'data-g-attrs']);    /* entrance markers of the rows; what a script owns */
+    const KEEP = new Set(['data-new', 'data-g-new', 'data-g-attrs', 'data-g-far']);    /* entrance markers of the rows; what a script owns; a row that is skipped (parkRows) */
+    /* the same but for the mark of a skipped row, which the new markup does not have */
+    const equal = (a, b) => {
+      if (a.hasAttribute('style') && !b.hasAttribute('style')) { const w = a.style.getPropertyValue('--g-text-w'); if (w) b.style.setProperty('--g-text-w', w); }   /* nor the measure of data-g-fit: the kit's own, not in the new markup */
+      const v = a.getAttribute('data-g-far'); if (v === null) return a.isEqualNode(b); b.setAttribute('data-g-far', v); const r = a.isEqualNode(b); b.removeAttribute('data-g-far'); return r;
+    };
     const NUM = /^[\d\s., ]*\d[\d\s., ]*%?$/, MAX = 300;   /* a number, with a percent sign after it */
     /* the numbers of a box are the same things with new values only when nothing but digits differs in its text (another row of a list has other words) */
     /* fn takes the parts of an update out of tables, and their columns stay as they are (they were fitted without those parts): no fit after it */
@@ -151,7 +156,7 @@
       return el => {
         for (let p = el.parentElement; p; p = p.parentElement) {
           let v = m.get(p);
-          if (v === undefined) { v = false; if (getComputedStyle(p).contentVisibility === 'auto') { const r = p.getBoundingClientRect(); if (!onScreen(r)) v = r; } m.set(p, v); }
+          if (v === undefined) { v = false; if (p.hasAttribute('data-g-far')) v = p.getBoundingClientRect(); else if (getComputedStyle(p).contentVisibility === 'auto') { const r = p.getBoundingClientRect(); if (!onScreen(r)) v = r; } m.set(p, v); }
           if (v) return [p, v];
         }
         return null;
@@ -163,11 +168,13 @@
        rect of the nearer of the two (good for "not on the screen" and which way, not for where); what is in such a row is told by it. One per batch of reads;
        skipped: a skipper, the rows of a box the browser skips are not measured */
     const offscreen = skipped => {
-      const out = new Map(), boxes = new Map(), drawn = r => r.width || r.height;
+      const out = new Map(), boxes = new Map(), read = new Map(), drawn = r => r.width || r.height;
       const sample = p => {
-        const c = p.children, n = c.length;
+        const c = p.children, n = c.length, all = [];
+        read.set(p, all);
         for (let i = 0, a = c[0].getBoundingClientRect(); i < n - 1;) {
           const k = Math.min(i + 16, n - 1), b = c[k].getBoundingClientRect();
+          if (!i) all.push([0, a]); all.push([k, b]);
           if (drawn(a) && drawn(b) && Math.abs(a.left - b.left) <= 1) {
             const r = a.top >= innerHeight && b.top >= innerHeight ? (a.top < b.top ? a : b) : a.bottom <= 0 && b.bottom <= 0 ? (a.bottom > b.bottom ? a : b) : null;
             if (r) for (let j = i; j <= k; j++) out.set(c[j], r);
@@ -181,7 +188,7 @@
         if (r === undefined) { boxes.set(p, r = within(p.parentElement) || out.get(p) || null); if (!r && p.childElementCount >= 100 && !(skipped && skipped(p.firstElementChild))) sample(p); }
         return r;
       };
-      return e => within(e.parentElement) || out.get(e) || null;
+      return Object.assign(e => within(e.parentElement) || out.get(e) || null, { read });
     };
     function sig(el) {
       if (FORM.has(el.tagName)) return (el.getAttribute('name') || '') + '|' + (el.getAttribute('type') || '');
@@ -272,11 +279,12 @@
       return { pairs, foreign, oldL, newL, removed: oldL.filter((_, i) => !usedO[i]) };
     }
     /* phase 1: the old elements that have no pair in the new tree (the top one of a removed subtree) */
-    function collect(op, np, o, out, moved) {
+    function collect(op, np, o, out, moved, paired) {
       const m = match(kids(op), kids(np), o, () => sameButDigits(op, np));
+      paired.set(op, [np, m]);   /* reconcile takes it from here: what has no pair is taken out by then, the pairs are the same */
       out.push(...m.removed);
       if (moved) m.pairs.forEach(([i]) => moved.add(m.oldL[i]));   /* on a level that changes the others may be pushed: their rects are read before the DOM is touched (apply) */
-      m.pairs.forEach(([i, j]) => { const a = m.oldL[i], b = m.newL[j]; if (!FORM.has(a.tagName) && !(o.keep && o.keep(a)) && !a.isEqualNode(b)) collect(a, b, o, out, moved); });
+      m.pairs.forEach(([i, j]) => { const a = m.oldL[i], b = m.newL[j]; if (!FORM.has(a.tagName) && !(o.keep && o.keep(a)) && !equal(a, b)) collect(a, b, o, out, moved, paired); });
     }
     function syncAttrs(a, b) {
       const form = FORM.has(a.tagName), own = a.getAttribute('data-g-attrs'), mine = own ? own.split(/\s+/) : [];   /* a script's: left as they are */
@@ -430,7 +438,7 @@
     const faraway = (ctx, el) => { if (ctx.far) for (let p = el; p; p = p.parentElement) if (ctx.far.has(p)) return true; return false; };
     /* phase 2: patch `op` (live) to look like `np` */
     function reconcile(op, np, o, ctx) {
-      const oldL = kids(op), newL = kids(np), m = match(oldL, newL, o, () => sameButDigits(op, np)), pairOf = new Map(), oldTexts = [...op.childNodes].filter(n => n.nodeType === 3);
+      const had = ctx.paired && ctx.paired.get(op), m = had && had[0] === np ? had[1] : match(kids(op), kids(np), o, () => sameButDigits(op, np)), { oldL, newL } = m, pairOf = new Map(), oldTexts = [...op.childNodes].filter(n => n.nodeType === 3);
       /* where they stood: ctx.flush slides them from there; read before the patch (ctx.pre), a read here would lay the half-patched page out again */
       if (ctx.play && o.move !== false) {
         const live = m.pairs.length > 1 && reordered(m.pairs);   /* not read before (no leave phase): only a reordered level reads here */
@@ -444,19 +452,20 @@
       /* an element of the page in a script's wrap: the wrap is what is put in place (once), the element stays in it */
       const carrier = n => { for (let c = n; c.parentElement; c = c.parentElement) { if (c.parentElement === op) return c; if (!c.parentElement.hasAttribute('data-g-wrap')) return n; } return n; };
       const placed = new Set();
+      let came = 0;   /* how many of its children are new or in another place */
       [...np.childNodes].forEach(nk => {   /* the new children are taken out of `np` as they are placed: a copy */
         if (part(nk)) return;   /* a script's part in the new markup (an ad slot printed with every answer) is not put in: the one on the page is the script's */
         let node = nk;
         if (nk.nodeType === 1 && !SKIP.has(nk.tagName)) {
           if (pairOf.has(nk)) {
             node = pairOf.get(nk);
-            if (!node.isEqualNode(nk) && !(o.keep && o.keep(node))) { syncAttrs(node, nk); if (!FORM.has(node.tagName)) reconcile(node, nk, o, ctx); }
+            if (!equal(node, nk) && !(o.keep && o.keep(node))) { syncAttrs(node, nk); if (!FORM.has(node.tagName)) reconcile(node, nk, o, ctx); }
           } else {
             const rows = G ? [...nk.querySelectorAll('li, [data-key]')] : [], fresh = [];
             rows.forEach(n => {   /* a new box with rows that are old rows: the old ones come to it, they are not drawn again */
               const e = G.map.get(n);
               if (!e || e === n) return fresh.push(n);
-              if (!e.isEqualNode(n) && !(o.keep && o.keep(e))) { syncAttrs(e, n); if (!FORM.has(e.tagName)) reconcile(e, n, o, ctx); }
+              if (!equal(e, n) && !(o.keep && o.keep(e))) { syncAttrs(e, n); if (!FORM.has(e.tagName)) reconcile(e, n, o, ctx); }
               n.replaceWith(e);
             });
             /* animated after, if it is in the viewport (ctx.flush); a box that took old rows does not come in itself (they glide to it), only its new rows do */
@@ -478,11 +487,12 @@
         if (at !== node) { if (placed.has(at)) return; placed.add(at); }
         while (part(cursor)) cursor = cursor.nextSibling;   /* a script's part stays where it stands */
         if (at === cursor) { put(); cursor = cursor.nextSibling; }
-        else (batch || (batch = document.createDocumentFragment())).appendChild(at);
+        else { if (at.nodeType === 1) came++; (batch || (batch = document.createDocumentFragment())).appendChild(at); }
         if (node._arm) (ctx.arms || (ctx.arms = [])).push(node);   /* a reel measures itself once it is in the page: after the patch, all together */
       });
       put();
       while (cursor) { const next = cursor.nextSibling; if (!part(cursor)) op.removeChild(cursor); cursor = next; }
+      if (op.childElementCount >= LONG && came * 4 >= op.childElementCount) (ctx.long || (ctx.long = [])).push(op);   /* parkRows */
     }
     /* What leaves does not hold the update up: it is put back where it stood, in its own parent but out of the flow (it pushes nothing),
        and fades out while the new content comes in and the rest glides. list: [element, parent, x, y, width, height, the parent is static] (all read before the patch:
@@ -576,8 +586,83 @@
       const rs = lists.map(l => l.getBoundingClientRect());
       lists.forEach((l, i) => { if (rs[i].bottom > -innerHeight && rs[i].top < innerHeight * 2) unpark(l); else if (l.hasAttribute('data-g-far')) near.observe(l); });
     }
-    const release = target => whenIdle(() => { const l = !(RUN > performance.now()) && target.querySelector('[data-g-far]'); if (l) unpark(l); if (l || target.querySelector('[data-g-far]')) setTimeout(() => release(target), l ? 0 : Math.max(50, RUN - performance.now())); });
-    addEventListener('resize', () => { const ls = $$('[data-g-far]'), hs = ls.map(l => kit.rowsHeight(l)); ls.forEach((l, i) => { if (hs[i]) l.style.containIntrinsicBlockSize = hs[i] + 'px'; }); }, { passive: true });
+    /* The same for a long list that is not in groups (LONG rows and more, all of one height, a quarter of them new): its rows far from the viewport are skipped one by one
+       (data-g-far on the row: its box is there at its height, what is in it is neither styled nor laid out). Which of them are far is worked out from where the rows of before
+       stood, then checked against the layout. They are shown again as the lists are: a hundred at a time while the browser is idle, or as they come near the viewport.
+       Not a list whose rows only have other numbers in them (to mark a row costs as much as the layout it saves), nor a table or a list in a [data-g-fit] box: the columns are as wide as all of the rows
+       ask, so all of them are laid out for the fit anyway (skipped before the fit, the columns jump; after it, nothing is saved) */
+    const LONG = 200, FAR = new Map();   /* the parent -> { rows, step, inc, set } */
+    const heights = new Set(); let sheet = null;
+    /* the height of a skipped row, by the value of its mark: a rule each, so that no style is written on the rows of the page */
+    const tall = h => {
+      const v = String(Math.round(h * 1000) / 1000);
+      if (heights.has(v)) return v;
+      try { if (!sheet) { sheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; } sheet.insertRule(`[data-g-far="${v}"] { height: ${v}px !important; }`); } catch (e) { return null; }
+      heights.add(v); return v;
+    };
+    const nearRow = window.IntersectionObserver ? new IntersectionObserver(es => { const ps = new Set(); es.forEach(e => { const F = e.isIntersecting && FAR.get(e.target.parentElement); if (F) { showRows(F, F.rows.indexOf(e.target), F.step); ps.add(F); } }); ps.forEach(numbers); }, { rootMargin: '50% 0px' }) : null;
+    function showRows(F, i, by) { for (let k = Math.max(0, i - by), n = Math.min(F.rows.length - 1, i + by); k <= n; k++) { const r = F.rows[k]; if (r.hasAttribute('data-g-far')) { r.removeAttribute('data-g-far'); nearRow.unobserve(r); } } }
+    /* a skipped row counts for nothing (the stylesheet): the first row after some of them counts for them too (F.inc: the counter of the rows and its step) */
+    function numbers(F) {
+      F.set.forEach(([r, was]) => { r.style.counterIncrement = was; if (!r.getAttribute('style')) r.removeAttribute('style'); });
+      F.set = []; let k = 0, far = 0;
+      F.rows.forEach(r => { if (r.hasAttribute('data-g-far')) { k++; far++; return; } if (r.hidden) return; if (k && F.inc && r.isConnected) { F.set.push([r, r.style.counterIncrement]); r.style.counterIncrement = `${F.inc[0]} ${F.inc[1] * (k + 1)}`; } k = 0; });
+      if (!far) FAR.forEach((f, p) => { if (f === F) FAR.delete(p); });
+    }
+    const uncount = target => FAR.forEach((F, p) => { if (target.contains(p) || !p.isConnected) { F.set.forEach(([r, was]) => { r.style.counterIncrement = was; if (!r.getAttribute('style')) r.removeAttribute('style'); }); F.set = []; } });
+    /* how the rows of a list stand, from the places read of one of 16 (offscreen): the height of a row, and which numbers are near the viewport; null when they are not all alike */
+    function plan(s) {
+      const [, a] = s[0], h = a.height, w = a.width, last = s[s.length - 1];
+      if (!h || s.some(([, r]) => Math.abs(r.height - h) > .6 || Math.abs(r.width - w) > 1)) return null;
+      const lefts = [...new Set(s.map(([, r]) => Math.round(r.left)))].length, down = s.some(([, r], i) => i && r.top < s[i - 1][1].top - 1), lo = -innerHeight / 2 - h, hi = innerHeight * 1.5;
+      if (!down) {   /* one column, or cells that run along the lines: the place goes with the number */
+        const by = (last[1].top - a.top) / last[0];
+        if (!(by > 0) || s.some(([i, r]) => Math.abs(r.top - a.top - i * by) > (lefts > 1 ? h * 2 : 1))) return null;
+        return { h, by, near: i => { const t = a.top + i * by; return t > lo - h && t < hi + h; } };
+      }
+      /* the rows run down the columns */
+      let by = 0;
+      for (let i = 1; i < s.length; i++) { const [k, r] = s[i], [j, q] = s[i - 1]; if (Math.abs(r.left - q.left) > 1) continue; const d = (r.top - q.top) / (k - j); if (by && Math.abs(d - by) * 16 > 1) return null; by = by || d; }
+      return by > 0 ? { h, by, near: (i, n) => { const t = a.top + i % Math.ceil(n / lefts) * by; return t > lo && t < hi; } } : null;
+    }
+    function parkRows(target, ctx) {
+      if (!nearRow || (!ctx.long && !FAR.size)) return;
+      const lists = new Map(), far = r => r.hasAttribute('data-g-far'), show = r => { if (far(r)) { r.removeAttribute('data-g-far'); nearRow.unobserve(r); } };
+      (ctx.long || []).forEach(p => {
+        const s = ctx.rows && ctx.rows.get(p), g = s && s.length > 2 && p.tagName !== 'TBODY' && !p.closest('[data-g-fit], [data-g-far]') && plan(s), v = g && tall(g.h);
+        if (v) lists.set(p, [g, v, s.inc]);
+      });
+      /* what the last update skipped and this one did not touch stays so; of a list that is another one now, it is shown */
+      const now = [];
+      FAR.forEach((F, p) => {
+        if (p.isConnected && !target.contains(p)) return;
+        if (!lists.has(p) && p.isConnected && F.rows.length === p.childElementCount && F.rows.every(r => r.parentElement === p)) return now.push(F);
+        F.rows.forEach(r => { if (lists.has(r.parentElement)) nearRow.unobserve(r); else show(r); }); FAR.delete(p);
+      });
+      lists.forEach(([g, v, inc], p) => {
+        const rows = [...p.children].filter(r => !SKIP.has(r.tagName) && !part(r)), F = { rows, step: Math.max(2, Math.min(50, Math.floor(innerHeight / 2 / g.by))), inc, set: [] };
+        rows.forEach((r, i) => {
+          const q = ctx.moves.get(r) || ctx.pre.get(r);
+          if (r.hidden || g.near(i, rows.length) || (q && !q.box && onScreen(q)) || r.contains(document.activeElement)) show(r);   /* one that was on the screen is drawn where it stood while it goes (flush, away) */
+          else if (r.getAttribute('data-g-far') !== v) r.setAttribute('data-g-far', v);
+        });
+        FAR.set(p, F); now.push(F);
+      });
+      now.forEach(numbers);
+      /* the check: one of `step` rows, the first and the last of each run; what stands near the viewport after all is shown */
+      const watch = now.map(F => F.rows.filter((r, i) => far(r) && (i % F.step === 0 || !F.rows[i - 1] || !F.rows[i + 1] || !far(F.rows[i - 1]) || !far(F.rows[i + 1]))));
+      const hit = watch.map(rs => rs.filter(r => { const q = r.getBoundingClientRect(); return q.bottom > -innerHeight / 2 && q.top < innerHeight * 1.5; }));
+      now.forEach((F, i) => { if (hit[i].length) { hit[i].forEach(r => showRows(F, F.rows.indexOf(r), F.step)); numbers(F); } watch[i].forEach(r => { if (far(r)) nearRow.observe(r); }); });
+    }
+    /* what is skipped is shown again: a list, or a hundred rows, each time the browser is idle */
+    const release = target => whenIdle(() => {
+      const l = !(RUN > performance.now()) && target.querySelector('[data-g-far]'), F = l && FAR.get(l.parentElement);
+      if (F) { let n = 100; for (let i = F.rows.indexOf(l); n && i < F.rows.length; i++) if (F.rows[i].hasAttribute('data-g-far')) { showRows(F, i, 0); n--; } numbers(F); }
+      else if (l) { if (l.hasAttribute('data-g-lazy')) unpark(l); else l.removeAttribute('data-g-far'); }
+      if (!l && !target.querySelector('[data-g-far]')) return;
+      if (l) requestAnimationFrame(() => setTimeout(() => release(target))); else setTimeout(() => release(target), Math.max(50, RUN - performance.now()));   /* one a frame: the browser may be idle many times before it draws */
+    });
+    addEventListener('resize', () => { const ls = $$('[data-g-lazy][data-g-far]'), hs = ls.map(l => kit.rowsHeight(l)); ls.forEach((l, i) => { if (hs[i]) l.style.containIntrinsicBlockSize = hs[i] + 'px'; }); }, { passive: true });
     const least = (...v) => v.reduce((m, x) => Math.abs(x) < Math.abs(m) ? x : m);   /* the value nearest to 0 */
     /* the tuning of a box (its custom properties, in ms), read once per update: a style read among the writes of the update would make the page work out its styles again */
     /* a CSS time in ms: 180ms, .18s (what a minifier makes of 180ms: esbuild, cssnano), a bare number is ms; NaN when it is not a time */
@@ -753,24 +838,49 @@
     let batch = null;
     function afterPaint(run) {
       if (batch) return batch.push(run);
-      const b = batch = [run], go = () => { if (batch !== b) return; batch = null; b.forEach(f => { if (f.pre) f.pre(); }); b.forEach(f => f()); };   /* what each one reads first is read for all before any of them writes */
-      requestAnimationFrame(() => setTimeout(go));
-      setTimeout(go, 100);   /* a page that draws no frames */
+      const frame = f => { let over = false; const once = () => { if (!over) { over = true; f(); } }; requestAnimationFrame(() => setTimeout(once)); setTimeout(once, 100); };   /* 100 ms: a page that draws no frames */
+      const b = batch = [run], go = () => {
+        batch = null; const at = performance.now(), all = () => b.forEach(f => f());
+        b.forEach(f => { if (f.pre) f.pre(); });   /* what each one reads first is read for all before any of them writes */
+        /* a long comparison (a list of a thousand rows, 10 ms and more) has a frame of its own: nothing is written yet, the page shows what it showed */
+        if (performance.now() - at > 6) frame(all); else all();
+      };
+      frame(go);
     }
     function morph(target, next, opts) {
       if (typeof target === 'string') target = document.querySelector(target);
       if (!target) return Promise.resolve(false);
       if (quiet() || motion() >= 3) return patch(target, next, opts);
-      let T = null;
-      return new Promise((resolve, reject) => afterPaint(Object.assign(() => { try { patch(target, next, opts, T).then(resolve, reject); } catch (e) { reject(e); } }, { pre: () => { T = timings(target); } })));
+      let T = null, ready = null;
+      return new Promise((resolve, reject) => afterPaint(Object.assign(() => { try { patch(target, ready ? ready.next : next, opts, T, ready).then(resolve, reject); } catch (e) { reject(e); } }, { pre: () => { T = timings(target); try { ready = compare(target, next, opts); } catch (e) { ready = null; } } })));
     }
-    function patch(target, next, opts, tuned) {
+    const treeOf = (target, next) => { if (typeof next === 'string') { const t = target.cloneNode(false); t.innerHTML = next; next = t; } if (kit.caps) kit.caps(next); return next; };   /* caps: as the lists of the page have it: one that did not change is the same */
+    /* The two trees compared, before anything is written: what goes, what stays and may move, the pairs of each level. null: patch does it itself (what still plays
+       in the box is put at its end first). Stale when the page changed the box since */
+    function compare(target, next, opts) {
+      const o = tame(opts || {}, motion());
+      if (quiet() || calm() || o.leave === false || target.querySelector('.g-reel, .g-morph-word, .g-morph-ghost, .g-morph-leave')) return null;
+      next = treeOf(target, next);
+      const r = Object.assign({ next, stale: false }, paired(target, next, o));
+      const mo = new MutationObserver(() => { r.stale = true; }); mo.observe(target, { childList: true, characterData: true, subtree: true, attributeFilter: ['data-key', 'id'] });
+      r.fresh = () => { if (mo.takeRecords().length) r.stale = true; mo.disconnect(); return !r.stale; };
+      return r;
+    }
+    function paired(target, next, o) {
+      const gone = [], moved = new Set(), g = globalPairs(target, next, o), levels = new Map();
+      G = g; R = { old: target, next };
+      KIDS = new WeakMap();   /* nothing changes while what leaves is collected */
+      try { collect(target, next, o, gone, o.move !== false ? moved : null, levels); } finally { KIDS = null; G = null; R = null; }
+      return { gone, moved, g, levels };
+    }
+    function patch(target, next, opts, tuned, ready) {
+      if (ready && !ready.fresh()) ready = null;
       let o = opts || {};
       if (calm()) o = Object.assign({}, o, { leave: false, move: false, reel: false, height: false });   /* reduced motion: patched at once, the new and the changed fade in */
       const m = motion();
       o = tame(o, m);   /* a browser that does not keep up: less motion */
-      if (typeof next === 'string') { const tmp = target.cloneNode(false); tmp.innerHTML = next; next = tmp; }
-      if (kit.caps) kit.caps(next);   /* as the lists of the page have it: one that did not change is the same */
+      if (!ready) next = treeOf(target, next);
+      uncount(target);
       if (!target.hasAttribute('data-g-no-enter')) target.setAttribute('data-g-no-enter', '');   /* the morph brings in its own new rows: the generic entrance of .g-list rows stays out */
       $$('.g-reel, .g-morph-word', target).forEach(b => { if (b._finish) b._finish(); });
       $$('.g-morph-ghost', target).forEach(e => { if (e._done) e._done(); else e.remove(); });   /* what was fading out of the last update is gone now */   /* a board that still turns is the plain number now, marked words plain text */
@@ -780,12 +890,8 @@
       const ctx = stage(target, o, T, play);
       ctx.probe = m !== MOTION;
       return new Promise(resolve => {
-        const gone = [], moved = new Set(), g = globalPairs(target, next, o), roots = { old: target, next };
-        G = g; R = roots;
-        KIDS = new WeakMap();   /* nothing changes while what leaves is collected */
-        if (play && o.leave !== false) collect(target, next, o, gone, o.move !== false ? moved : null);
-        KIDS = null;
-        G = null; R = null;
+        const leave = play && o.leave !== false, { gone, moved, g, levels } = leave && ready || (leave ? paired(target, next, o) : { gone: [], moved: new Set(), g: globalPairs(target, next, o) }), roots = { old: target, next };
+        ctx.paired = levels;
         const carries = e => g.claimed.has(e) || [...e.querySelectorAll('li, [data-key]')].some(c => g.claimed.has(c));   /* what goes to another place does not slide out */
         /* what leaves fades out where it stood while the new content comes in: nothing waits (it is not what goes to another place) */
         const leaving = gone.filter(e => !carries(e));
@@ -793,7 +899,7 @@
         target._morph = null;
         let ghosts = [];
         if (play) {   /* the reads before the patch, one layout for all of them: the height of the box, where the rows stand, where the leaving ones are */
-          const skipped = skipper(), off = offscreen(skipped);
+          const skipped = skipper(), off = offscreen(skipped); ctx.rows = off.read;
           const box = target.getBoundingClientRect();
           ctx.h0 = box.height; ctx.h0Seen = onScreen(box); ctx.h0End = box.bottom;
           if (o.move !== false) {
@@ -813,6 +919,7 @@
             for (let n; (n = w.nextNode());) { const h = n.nodeType === 3 && n.parentElement; if (h && !view.has(h) && /\d/.test(n.nodeValue)) view.set(h, !skipped(h) && inView(h) && lineOf(h)); }
           }
           const flat = new Map(), isFlat = p => { if (!flat.has(p)) flat.set(p, getComputedStyle(p).position === 'static'); return flat.get(p); };
+          off.read.forEach((s, p) => { const m = p.children.length >= LONG / 2 && /^(\S+) (-?\d+)$/.exec(getComputedStyle(p.lastElementChild).counterIncrement); s.inc = m && [m[1], +m[2]]; });   /* parkRows */
           ghosts = leaving.map(e => { const p = e.parentElement; if (!p || off(e) || skipped(e) || said(e)) return null; const r = e.getBoundingClientRect(); if (!onScreen(r)) return null; const pr = p.getBoundingClientRect(); return [e, p, r.left - pr.left - p.clientLeft + p.scrollLeft, r.top - pr.top - p.clientTop + p.scrollTop, r.width, r.height, isFlat(p), r.left, r.top, getComputedStyle(e).display]; }).filter(Boolean).slice(0, MAX);
         }
         /* the height of the last update, if it still runs, is let go now (it was read as where this one starts): the new height is then read as it
@@ -823,10 +930,11 @@
         HOLLOW = new WeakSet();
         /* from the last to the first: Safari goes through all the rows after the one taken out, each time (872 rows of a list of 1000: 870 ms from the first on, 200 ms so) */
         for (let i = gone.length; i--;) { const e = gone[i], p = e.parentNode; if (p) { p.removeChild(e); if (!p.children.length) HOLLOW.add(p); } }
-        $$('[data-g-far]', target).forEach(unpark);
+        $$('[data-g-lazy][data-g-far]', target).forEach(unpark);
         reconcile(target, next, o, ctx);
         if (kit.caps) kit.caps(target);
         if (play) park(target);   /* before anything is read of the new page */
+        parkRows(target, play ? ctx : {});
         if (ctx.arms) { const writes = ctx.arms.map(b => b._arm()); writes.forEach(w => w()); ctx.arms = null; }
         G = null; R = null;
         ctx.patched = true; if (play) { ctx.flush(); if (target.querySelector('[data-g-far]')) release(target); }   /* the ghosts go in there, after its reads */
@@ -1243,12 +1351,28 @@
       /* the boxes it is in: what is below it moves as it grows, they read where all of it stands when it is over */
       WATCHED.forEach(V => { if (V !== W && V.box.contains(box)) { V.busy = Math.max(V.busy, W.busy); settle(V, 0); } });
     }
+    /* A [data-g-fit] box that is written anew starts at the width the one before it had measured. Without it a thousand rows are styled and laid out at the default width of a
+       column, measured, and all of that once more at their own. It is measured all the same (a row is one line, its text is as wide in any column). An observer of its own, made
+       before those of the watched boxes: observers are called in that order, and the first of them to read anything lays the whole page out */
+    let WIDTHS = null;
+    const inFit = n => n.nodeType !== 1 ? [] : n.matches('[data-g-fit]') ? [n] : n.firstElementChild ? $$('[data-g-fit]', n) : [], widthOf = b => b.style.getPropertyValue('--g-text-w');
+    function carry(recs) {
+      const at = new Map();   /* parent -> [the new boxes, the ones taken out of it] */
+      recs.forEach(r => { if (!r.addedNodes.length && !r.removedNodes.length) return; let v = at.get(r.target); if (!v) at.set(r.target, v = [[], []]); r.addedNodes.forEach(n => { v[0].push(n); }); r.removedNodes.forEach(n => { v[1].push(n); }); });
+      at.forEach(([put, out]) => {
+        if (!put.length || !out.length) return;
+        const fresh = put.filter(n => n.isConnected).flatMap(inFit).filter(b => !widthOf(b)); if (!fresh.length) return;
+        const was = out.flatMap(inFit).map(widthOf);
+        if (was.length === fresh.length) fresh.forEach((b, i) => { if (was[i]) [b, ...$$('.g-list', b)].forEach(l => l.style.setProperty('--g-text-w', was[i])); });
+      });
+    }
     function watch(box) {
       if (typeof box === 'string') box = document.querySelector(box);
       if (!box || !window.MutationObserver) return null;
       if (WATCHED.has(box)) return WATCHED.get(box).stop;
       const page = box === document.body || box === document.documentElement;
       const W = { box, page, cache: new Map(), lazy: new Map(), at: null, busy: 0, timer: 0, soon: 0, live: !page, rush: 0, last: 0 };
+      if (!WIDTHS) { WIDTHS = new MutationObserver(carry); WIDTHS.observe(document, { childList: true, subtree: true }); }
       W.mo = new MutationObserver(recs => changed(W, recs));
       W.mo.observe(box, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeFilter: ['hidden', 'open'], attributeOldValue: true });
       if (window.ResizeObserver) { W.ro = new ResizeObserver(() => settle(W, 50)); W.ro.observe(box); }

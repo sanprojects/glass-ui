@@ -744,7 +744,7 @@
     let ro = null;
     const fit = () => {
       const w = textWidth($$(sel, box)), v = (Math.ceil(w) + 1) + 'px';
-      if (w) { if (box.style.getPropertyValue('--g-text-w') !== v) box.style.setProperty('--g-text-w', v); if (ro) { ro.disconnect(); ro = null; } }
+      if (w) { [box, ...$$('.g-list', box)].forEach(l => { if (l.style.getPropertyValue('--g-text-w') !== v) l.style.setProperty('--g-text-w', v); }); if (ro) { ro.disconnect(); ro = null; } }   /* on each list: it does not inherit (the stylesheet) */
       else if (!ro && window.ResizeObserver) { ro = new ResizeObserver(fit); ro.observe(box); }
     };
     fit();

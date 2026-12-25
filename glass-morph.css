@@ -58,6 +58,9 @@
 /* A long lazy list that an update left far from the viewport: not laid out nor styled while the update plays, or until it is scrolled near (Glass.morph marks it, gives it its height, takes the mark off).
    hidden and not auto: with auto Chrome styles all of the new rows once before it tells that the list is out of the viewport (4000 elements, ~37 ms in the frame the update starts in) */
 [data-g-lazy][data-g-far] { content-visibility: hidden; }
+/* The rows of a long list that is not in groups, the same: the box of the row stays, at its height (the script adds the rule for it). They count for nothing, the first
+   row after them counts for them too (the script): left to itself, Chrome takes the counter of a skipped row in or leaves it out, by how the row came to be skipped */
+[data-g-far]:not([data-g-lazy]) { content-visibility: hidden; box-sizing: border-box !important; min-height: 0 !important; counter-increment: none !important; }
 /* A browser that does not keep up (glass-morph.js steps the motion down, <html data-g-motion>): the new words only tint; from step 2 what is
    new only appears (no fade: glass is never faded) */
 [data-g-motion] .g-morph-word { background: none; -webkit-text-fill-color: currentColor; animation: g-morph-word-calm var(--g-wave-run) ease-out; }

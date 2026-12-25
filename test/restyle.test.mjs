@@ -17,6 +17,9 @@ let browser;
 before(async () => { browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); });
 after(async () => { await browser.close(); });
 
+/* a browser records one trace at a time, and the runner plays the tests of this file side by side: they take turns. Resolves with what ends the turn */
+const turn = async () => { const last = globalThis.traceTurn; let end; globalThis.traceTurn = new Promise(r => { end = r; }); await Promise.race([last, new Promise(r => setTimeout(r, 20000).unref())]); return end; };
+
 const open = async body => {
   const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
   await page.goto(file('test/alone.html'));
@@ -31,7 +34,7 @@ test('a small change does not restyle the rows of a long list', async () => {
     <form id="f"><label><input type="checkbox"><span>One</span></label></form>
     <main id="m"><ol class="g-list" id="l">${Array.from({ length: 1000 }, (_, i) => `<li><a href="#${i}"><span>word ${i}</span></a> </li>`).join('')}</ol></main>`);
   const cdp = await page.context().newCDPSession(page), events = []; cdp.on('Tracing.dataCollected', d => events.push(...d.value));
-  await cdp.send('Tracing.start', { categories: 'devtools.timeline,blink.user_timing', transferMode: 'ReportEvents' });
+  const end = await turn(); await cdp.send('Tracing.start', { categories: 'devtools.timeline,blink.user_timing', transferMode: 'ReportEvents' });
   await page.evaluate(async () => {
     const q = s => document.querySelector(s), m = q('#m'), l = q('#l'), bar = document.createElement('i'), li = document.createElement('li'), h = document.createElement('h2');
     li.innerHTML = '<a href="#n"><span>new</span></a>'; h.textContent = 'x';
@@ -42,7 +45,7 @@ test('a small change does not restyle the rows of a long list', async () => {
       void document.body.offsetHeight; performance.mark('A:' + name); step(); void document.body.offsetHeight; performance.mark('B:' + name);
     }
   });
-  const done = new Promise(r => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end'); await done; await page.close();
+  const done = new Promise(r => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end'); await done; end(); await page.close();
   const counts = {}; let now = null;
   events.sort((a, b) => a.ts - b.ts).forEach(e => { if (/^A:/.test(e.name)) counts[now = e.name.slice(2)] = 0; else if (/^B:/.test(e.name)) now = null; else if (now && e.ph === 'X' && e.name === 'UpdateLayoutTree') counts[now] += e.args.elementCount; });
   assert.equal(Object.keys(counts).length, 10);
@@ -159,7 +162,7 @@ test('numbers that turn in a long list do not lay it out frame by frame: a digit
   const rows = v => `<ol class="g-list">${Array.from({ length: 600 }, (_, i) => `<li><span>row ${i}</span><data>${(i * 13 + v * 7) % 500}</data></li>`).join('')}</ol>`;
   const page = await open(`<main><section id="r">${rows(0)}</section></main>`);
   const cdp = await page.context().newCDPSession(page), events = []; cdp.on('Tracing.dataCollected', d => events.push(...d.value));
-  await cdp.send('Tracing.start', { categories: 'devtools.timeline', transferMode: 'ReportEvents' });
+  const end = await turn(); await cdp.send('Tracing.start', { categories: 'devtools.timeline', transferMode: 'ReportEvents' });
   const n = await page.evaluate(async html => {
     Glass.morph.motion(0); const box = document.querySelector('#r'), n = { boards: 0, wider: 0, out: 0 }, end = performance.now() + 1500;
     Glass.morph(box, html);
@@ -172,10 +175,105 @@ test('numbers that turn in a long list do not lay it out frame by frame: a digit
     const t = document.createElement('div'); t.innerHTML = html;
     return { ...n, left: box.querySelectorAll('.g-reel, .g-morph-word').length, right: box.textContent === t.textContent };
   }, rows(1));
-  const done = new Promise(r => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end'); await done; await page.close();
+  const done = new Promise(r => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end'); await done; end(); await page.close();
   const top = Math.max(...events.filter(e => e.name === 'Layout' && e.args.beginData).map(e => e.args.beginData.totalObjects)), whole = events.filter(e => e.name === 'Layout' && e.args.beginData && e.args.beginData.totalObjects > top / 3).length;
   assert.ok(n.boards > 30, JSON.stringify(n)); assert.deepEqual([n.wider, n.out, n.left, n.right], [0, 0, 0, true], JSON.stringify(n));
   assert.ok(whole <= 8, `${whole} layouts of the list in one update`);   /* it was about 20 */
+});
+
+/* a flat list: 40% of its rows are others in the next version, so every fourth row at least is new */
+const FLAT = (v, n = 1000) => `<ol class="g-list">${Array.from({ length: n }, (_, i) => `<li><a href="#${i}">${(i * 7 + v * 3) % 5 < 2 ? 'xyz'[v] + 'q ' : 'row '}${String.fromCharCode(97 + i % 26, 97 + (i / 26 | 0) % 26, 97 + (i / 676 | 0))}</a></li>`).join('')}</ol>`;
+
+/* in the page: the largest difference of two pictures, 0..255 */
+const differ = async urls => {
+  const [a, b] = await Promise.all(urls.map(async u => { const i = new Image(); i.src = u; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; }));
+  let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m;
+};
+
+test('Glass.morph: the far rows of a long list that is not in groups are skipped while an update plays; what is on the screen, its numbers and the height are the same', async () => {
+  for (const [width, at] of [[1000, 0], [1000, .5], [390, .5]]) {
+    const page = await open(`<main><section id="r">${FLAT(0)}</section></main>`); await page.setViewportSize({ width, height: 700 }); await page.waitForTimeout(100);
+    const one = await page.evaluate(async ([html, at]) => {
+      scrollTo({ top: at * (document.documentElement.scrollHeight - innerHeight), behavior: 'instant' }); await new Promise(r => setTimeout(r, 100));
+      const box = document.querySelector('#r'); Glass.morph.motion(0); await Glass.morph(box, html);
+      const far = [...box.querySelectorAll('[data-g-far]')], seen = far.filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length;
+      document.getAnimations().forEach(a => a.finish()); window.kept = far.map(e => [e, e.getAttribute('data-g-far')]);
+      return { far: far.length, seen, skipped: far.every(e => getComputedStyle(e).contentVisibility === 'hidden'), tall: box.offsetHeight, top: scrollY, rows: [...box.querySelectorAll('li:not(.g-morph-ghost)')].filter((e, i) => i % 50 === 0).map(e => Math.round(e.getBoundingClientRect().top)) };
+    }, [FLAT(1), at]);
+    const shot = await page.screenshot();
+    assert.ok(one.far > 500 && one.skipped && !one.seen, `${width} px, at ${at}: ${JSON.stringify(one)}`);
+    const two = await page.evaluate(async html => {
+      const box = document.querySelector('#r'); for (let i = 0; i < 100 && box.querySelector('[data-g-far], .g-morph-enter, .g-morph-ghost'); i++) await new Promise(r => setTimeout(r, 50));
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const t = document.createElement('div'); t.innerHTML = html;
+      return { tall: box.offsetHeight, top: scrollY, rows: [...box.querySelectorAll('li:not(.g-morph-ghost)')].filter((e, i) => i % 50 === 0).map(e => Math.round(e.getBoundingClientRect().top)), marks: box.querySelectorAll('[data-g-far]').length, same: box.innerHTML.replaceAll(' style=""', '') === t.innerHTML };
+    }, FLAT(1));
+    assert.deepEqual(two, { tall: one.tall, top: one.top, rows: one.rows, marks: 0, same: true }, `${width} px, at ${at}`);
+    const off = await page.evaluate(differ, [shot, await page.screenshot()].map(b => 'data:image/png;base64,' + b.toString('base64')));   /* a step of 1 of 255 is the edge of a letter on another layer */
+    assert.ok(off < 9, `${width} px, at ${at}: the screen is another one while the far rows are skipped (their numbers?): ${off} of 255`);
+    await page.close();
+  }
+});
+
+test('Glass.morph: skipped rows of a flat list: a jump to them shows them, the focus is kept, a second update while they are skipped ends in its own content', async () => {
+  const page = await open(`<main><section id="r">${FLAT(0)}</section></main>`);
+  const r = await page.evaluate(async ([b, c, few]) => {
+    const box = document.querySelector('#r'), out = {}, is = h => { const t = document.createElement('div'); t.innerHTML = h; return box.innerHTML.replaceAll(' style=""', '') === t.innerHTML; }, over = async () => { for (let i = 0; i < 100 && box.querySelector('[data-g-far], .g-morph-enter, .g-morph-ghost'); i++) await new Promise(r => setTimeout(r, 50)); };
+    Glass.morph.motion(0); await Glass.morph(box, b);
+    const rows = [...box.querySelectorAll('[data-g-far]')], row = rows[rows.length >> 1]; row.scrollIntoView({ block: 'center', behavior: 'instant' }); let frames = 0;
+    while (row.hasAttribute('data-g-far') && frames < 60) { await new Promise(r => requestAnimationFrame(r)); frames++; }
+    const q = row.getBoundingClientRect(), hit = document.elementFromPoint(q.left + 60, q.top + q.height / 2);
+    out.jump = frames <= 3 && hit && hit.closest('li') === row ? 'shown' : `after ${frames} frames, over ${hit && hit.outerHTML.slice(0, 60)}`;
+    await over(); scrollTo({ top: 0, behavior: 'instant' }); await new Promise(r => setTimeout(r, 100));
+    /* a link far down that holds the focus and stays in the list */
+    const a = [...box.querySelectorAll('a')].find((x, i) => i > 150 && x.getBoundingClientRect().top > innerHeight * 2 && new RegExp('>' + x.textContent + '<').test(c)); let lost = 0; a.addEventListener('blur', () => lost++); a.focus({ preventScroll: true });
+    await Glass.morph(box, c); out.far = box.querySelectorAll('[data-g-far]').length > 500; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r)))); /* the browser takes the focus away as it draws */ out.focus = [lost, document.activeElement === a];
+    await Glass.morph(box, b); out.again = box.querySelectorAll('[data-g-far]').length > 500; await Glass.morph(box, few); await over(); out.few = is(few);
+    await Glass.morph(box, b); await over(); out.back = is(b);
+    return out;
+  }, [FLAT(1), FLAT(2), FLAT(0, 30)]);
+  await page.close();
+  assert.deepEqual(r, { jump: 'shown', far: true, focus: [0, true], again: true, few: true, back: true });
+});
+
+test('Glass.morph: a long comparison has a frame of its own, and what the page changes in the box meanwhile is not lost for the update', async () => {
+  const page = await open(`<main><section id="r">${FLAT(0, 3000)}</section><ul id="mine"></ul></main>`);
+  const r = await page.evaluate(async html => {
+    const box = document.querySelector('#r'), was = box.innerHTML, observe = MutationObserver.prototype.observe, out = { frames: -1, same: false }; Glass.morph.motion(0);
+    for (const change of [false, true]) {
+      let frames = -1; const tick = () => { if (box.innerHTML === was || box.dataset.x) { frames++; requestAnimationFrame(tick); } };
+      MutationObserver.prototype.observe = function (t, o) { if (t === box && o.attributeFilter && o.attributeFilter.includes('data-key')) { if (!change) tick(); else queueMicrotask(() => { document.querySelector('#mine').append(box.querySelector('li')); box.querySelector('li a').textContent = 'the page wrote this'; box.querySelector('ol').append(document.createElement('li')); }); } return observe.call(this, t, o); };
+      await Glass.morph(box, change ? html[1] : html[0]); MutationObserver.prototype.observe = observe; if (!change) out.frames = frames;
+      await new Promise(r => setTimeout(r, 1500));
+    }
+    const t = document.createElement('div'); t.innerHTML = html[1]; out.same = box.textContent === t.textContent && box.querySelectorAll('li').length === 3000 && document.querySelectorAll('#mine > li').length === 1; return out;   /* the row the page took for itself is not taken back */
+  }, [FLAT(1, 3000), FLAT(2, 3000)]);
+  await page.close();
+  assert.ok(r.frames >= 1, `the page was patched in the task of the comparison: ${JSON.stringify(r)}`); assert.ok(r.same, JSON.stringify(r));
+});
+
+test('a watched box whose [data-g-fit] result is written anew: its rows are styled and laid out once, not again after they are measured', async () => {
+  const html = (v, long = '') => `<div class="g-stack" data-g-fit><ol class="g-list">${Array.from({ length: 600 }, (_, i) => `<li data-key="${(i * 7 + v) % 600}"><a href="#">word ${(i * 7 + v) % 600}${i ? '' : long}</a></li>`).join('')}</ol></div>`;
+  const page = await open(`<main><section id="r" data-g-morph>${html(0)}</section></main>`); await page.waitForTimeout(400);
+  const cdp = await page.context().newCDPSession(page), ev = []; cdp.on('Tracing.dataCollected', d => ev.push(...d.value));
+  const end = await turn(); await cdp.send('Tracing.start', { categories: 'devtools.timeline', transferMode: 'ReportEvents' });
+  const r = await page.evaluate(async ([a, b, c]) => {
+    const box = document.querySelector('#r'), nap = t => new Promise(r => setTimeout(r, t)), w = () => { const f = box.querySelector('[data-g-fit]'); f._gFit(); return parseFloat(f.querySelector('.g-list').style.getPropertyValue('--g-text-w')); }, early = [], fit = Glass.fit;
+    Glass.fit = b => { early.push(parseFloat(b.querySelector('.g-list').style.getPropertyValue('--g-text-w'))); return fit(b); };   /* the width it has as it comes to be measured: that of the box before it */
+    const put = async h => { Glass.morph.motion(0); box.innerHTML = h; await nap(30); const at = parseFloat(box.querySelector('.g-list').style.getPropertyValue('--g-text-w')); await nap(1500); return [at, w()]; };
+    const was = w(); return { was, same: await put(a), longer: await put(b), shorter: await put(c), early };
+  }, [html(3), html(5, ' and a much longer text'), html(8)]);
+  const done = new Promise(r => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end'); await done; end(); await page.close();
+  assert.ok(r.same[0] === r.was && r.same[1] === r.was && r.longer[0] > r.was + 50 && r.longer[1] === r.longer[0] && r.shorter[0] === r.was && r.shorter[1] === r.was, `the columns are not as wide as the words: ${JSON.stringify(r)}`);
+  assert.deepEqual(r.early, [r.was, r.was, r.longer[0]], 'a new box is laid out at the default width before it is measured');
+  const whole = ev.filter(e => e.name === 'UpdateLayoutTree' && e.ph === 'X' && e.args.elementCount > 1000).length;
+  assert.ok(whole <= 3, `${whole} passes over all the rows in three updates`);   /* one for an update, also where the width of the words is another one; it was 6 */
+});
+
+test('a list with pills: one row that changes does not lay all the others out again', async () => {
+  const rows = (tag) => `<ol class="g-list">${Array.from({ length: 800 }, (_, i) => `<li><span>row ${i}</span><${tag}>${i}</${tag}></li>`).join('')}</ol>`;
+  const cost = async tag => { const page = await open(`<main>${rows(tag)}</main>`); const t = await page.evaluate(() => { const l = document.querySelector('ol'), ts = []; for (let i = 0; i < 15; i++) { l.children[300 + i].firstChild.firstChild.nodeValue = 'changed'; const t = performance.now(); void l.offsetHeight; ts.push(performance.now() - t); } return ts.sort((a, b) => a - b)[7]; }); await page.close(); return t; };
+  const plain = await cost('b'), pills = await cost('data');
+  assert.ok(pills < Math.max(plain, 1) * 6, `one row: ${pills.toFixed(1)} ms with pills, ${plain.toFixed(1)} ms without`);   /* it was 30 against 1.3: the edge of a pill is positioned, and in columns Chrome lays all such parts out again unless a box clips them */
 });
 
 const inline = () => ['glass-ui.css', 'glass-morph.css'].map(f => `<style>${fs.readFileSync(path.join(root, f), 'utf8')}</style>`).join('');
