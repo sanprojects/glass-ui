@@ -110,6 +110,19 @@ test('grid: columns are equal and every gap is --g-gap', async t => {
   assert.ok(r.cols > 1, 'columns: ' + r.cols); assert.ok(r.spread < 1, 'columns differ by ' + r.spread + 'px'); assert.equal(r.gap, '16px 16px');
 });
 
+test('grid: a card on a phone is wide enough for its words, a grid of buttons inside it keeps its small cells', async t => {
+  const page = await section(t, 'layout'); await page.setViewportSize({ width: 390, height: 800 });
+  const r = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('#layout [data-grid]')].filter(g => g.querySelector(':scope > article, :scope > a > article')), cut = [];
+    for (const g of cards) { const w = document.createTreeWalker(g, NodeFilter.SHOW_TEXT); while (w.nextNode()) for (const m of w.currentNode.data.matchAll(/[\p{L}\d]{2,}/gu)) {
+      const q = document.createRange(); q.setStart(w.currentNode, m.index); q.setEnd(w.currentNode, m.index + m[0].length); if (new Set([...q.getClientRects()].map(b => Math.round(b.top))).size > 1) cut.push(m[0]); } }
+    const box = document.createElement('div'); box.setAttribute('data-grid', ''); box.innerHTML = '<div data-grid>' + '<i>x</i>'.repeat(4) + '</div>'; cards[0].querySelector('article').append(box.firstChild);
+    const inner = cards[0].querySelector('article [data-grid]'), n = getComputedStyle(inner).gridTemplateColumns.split(' ').filter(x => parseFloat(x) > 0).length; inner.remove();
+    return { grids: cards.length, cut, n };
+  });
+  assert.equal(r.grids, 3); assert.deepEqual(r.cut, [], 'words broken into letters'); assert.equal(r.n, 4, 'columns of the grid inside a card');
+});
+
 test('morph: a row that stays is the same node, a gone one slides out, a new one slides in, a number turns', async () => {
   const r = await page.evaluate(async () => {
     const box = document.createElement('div'); box.innerHTML = '<p><b>199</b> words</p><ol class="g-list"><li data-key="a">a</li><li data-key="b">b</li></ol>'; box.style.cssText = 'position:fixed;top:8px;left:8px;z-index:9999'; document.body.appendChild(box);   // in the viewport: only what is on the screen is animated
