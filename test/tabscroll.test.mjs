@@ -65,3 +65,31 @@ test('tabs replaced and a panel added later: Glass.init maps them, a tab click s
   });
   assert.deepEqual(r, [[2, 2], [0, 0], [1, 1]], JSON.stringify(r));
 });
+
+test('a swipe over a box that scrolls inside a panel turns the tab, unless the box is data-g-no-swipe', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), p = await context.newPage(), cdp = await context.newCDPSession(p);
+  await p.setContent('<!doctype html><meta name="viewport" content="width=device-width"><body class="g-root" style="margin:0"></body>');
+  await p.addStyleTag({ path: new URL('../glass-ui.css', import.meta.url).pathname }); await p.addScriptTag({ path: new URL('../glass-ui.js', import.meta.url).pathname });
+  const swipe = async () => {
+    const at = x => [{ x, y: 400 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(350) });
+    for (let x = 330; x >= 50; x -= 20) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(x) }); await p.waitForTimeout(16); }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(900);
+    return p.evaluate(() => [...document.querySelectorAll('[role="tab"]')].findIndex(t => t.getAttribute('aria-selected') === 'true'));
+  };
+  const show = (attr, width) => p.evaluate(([attr, width]) => {
+    document.body.innerHTML = '<div><div role="tablist"><button role="tab">A</button><button role="tab">B</button></div>'
+      + `<div role="tabpanel"><div id="box" ${attr}><div style="height:3000px;width:${width}">A</div></div></div><div role="tabpanel">B</div></div>`;
+    const s = document.getElementById('sty') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'sty' }));
+    s.textContent = '#box { height: 600px; overflow: auto; overscroll-behavior: contain; }'; Glass.init(document);
+    return getComputedStyle(document.getElementById('box')).overscrollBehaviorY;
+  }, [attr, width]);
+  assert.equal(await show('', '100%'), 'contain', 'the vertical axis is the page\'s'); await p.waitForTimeout(300);
+  assert.equal(await swipe(), 1, 'nothing to scroll sideways: the first swipe turns the tab');
+  await show('', '700px'); await p.waitForTimeout(300);
+  assert.equal(await swipe(), 0, 'a wide box scrolls itself first'); let i = 0; for (let n = 0; n < 3 && !i; n++) i = await swipe();
+  assert.equal(i, 1, 'from its end the swipe turns the tab');
+  await show('data-g-no-swipe', '100%'); await p.waitForTimeout(300);
+  assert.equal(await swipe(), 0, 'data-g-no-swipe keeps the swipe');
+  await context.close();
+});

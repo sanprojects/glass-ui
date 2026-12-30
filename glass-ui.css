@@ -816,6 +816,9 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 /* the panels of a tablist are one scroll box without a scrollbar (glass-ui.js trackOf): a tab scrolls to its panel, a swipe to its tab; as high as the highest panel */
 .g-tabtrack { position: relative; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .g-tabtrack::-webkit-scrollbar { display: none; }
+/* a box that scrolls inside a panel passes a sideways swipe on to the track, whatever the page gave it: `overscroll-behavior: contain`, written for the vertical scroll, stops the sideways one too, even in a box with nothing to scroll sideways.
+   A box that does scroll sideways moves first, the next swipe from its end turns the tab. The vertical axis stays the page's. data-g-no-swipe on a box (a carousel, a map) keeps its own rule for it and for what is in it. */
+.g-tabtrack :not([data-g-no-swipe], [data-g-no-swipe] *) { overscroll-behavior-x: auto !important; }
 .g-tabtrack > [data-g-off] { content-visibility: hidden; }   /* the script sets it on a panel that has slid out of sight: not styled, not laid out, not painted (the script keeps its height in contain-intrinsic-block-size) */
 .g-tabtrack > [role="tabpanel"] { flex: 0 0 100%; min-width: 0; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; transition: none; }
 
