@@ -797,7 +797,7 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 @media (hover: hover) { :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"]):hover) { color: var(--g-text); } }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"])[data-g-hover]) { color: var(--g-text); }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"]), :is(.g-root,[role="listbox"]) nav a) { --g-icon-size: var(--g-icon-sm); }
-:where(:is(.g-root,[role="listbox"]) [role="tablist"] > [role="tab"] > [data-g-close]) { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; margin-inline-end: calc(var(--g-inset) * -1 + var(--g-inset)); border-radius: 50%; cursor: pointer; opacity: .55; --g-icon-size: 14px; }   /* a close cross inside a tab: its box ends where the tab's padding does, so the cross is as far from the right edge as the label is from the left (test/tabclose.test.mjs) */
+:where(:is(.g-root,[role="listbox"]) [role="tablist"] > [role="tab"] > [data-g-close]) { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; cursor: pointer; opacity: .55; --g-icon-size: 14px; }   /* a close cross inside a tab: its box ends where the tab's padding does, so the cross is as far from the right edge as the label is from the left (test/tabclose.test.mjs) */
 :where(:is(.g-root,[role="listbox"]) [role="tablist"] > [role="tab"] > [data-g-close]:hover) { opacity: 1; background: rgba(var(--g-ov), .18); }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"][data-g-edge]) { --g-edge-a: 0; --g-edge-b: 0; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--g-edge-a), #000 calc(100% - var(--g-edge-b)), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 var(--g-edge-a), #000 calc(100% - var(--g-edge-b)), transparent 100%); }   /* a tablist with more tabs out of sight fades at that edge */
 :where(:is(.g-root,[role="listbox"]) [role="tablist"][data-g-edge="start"], :is(.g-root,[role="listbox"]) [role="tablist"][data-g-edge="both"]) { --g-edge-a: 28px; }
@@ -1507,9 +1507,9 @@ html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):has(> asid
 html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--g-shell-head, auto) minmax(0, 1fr); grid-template-areas: "side" "work"; }
 html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) > aside { grid-area: side; max-height: var(--g-shell-head, 45dvh); min-height: 4.5rem; }
 html[data-g-stack] :is(.g-shell--tools, .g-shell:where([data-fixed])):not(.g-shell--stack) > :is(main, section) { grid-area: work; }
-.g-shell-resize { position: absolute; z-index: 4; top: 0; bottom: 0; left: var(--g-shell-side); width: 10px; margin-left: -5px; cursor: col-resize; touch-action: none; user-select: none; }
-html[data-g-stack] .g-shell-resize { grid-area: side; left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 24px; margin: 0 0 -12px; cursor: ns-resize; }
-.g-shell-resize::after { content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; margin-left: -.5px; background: transparent; transition: background var(--g-dur); }
+.g-shell-resize { position: absolute; z-index: 4; top: 0; bottom: 0; left: calc(var(--g-shell-side) - 5px); width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
+html[data-g-stack] .g-shell-resize { grid-area: side; left: 0; right: 0; top: auto; bottom: -12px; width: auto; height: 24px; cursor: ns-resize; }
+.g-shell-resize::after { content: ""; position: absolute; inset: 0 auto 0 calc(50% - .5px); width: 1px; background: transparent; transition: background var(--g-dur); }
 html[data-g-stack] .g-shell-resize::after { display: none; }
 @media (hover: hover) { .g-shell-resize:hover::after, .g-shell-resize[data-g-on]::after { background: var(--g-line); } }
 html[data-g-resize="x"], html[data-g-resize="x"] * { cursor: col-resize !important; user-select: none !important; }

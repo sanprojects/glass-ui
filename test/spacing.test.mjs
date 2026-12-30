@@ -70,9 +70,10 @@ test('the stylesheet keeps its spacing rules', () => {
   assert.deepEqual(literalGaps, []);
   // margins are not used for spacing between elements: what is left is optical alignment inside a control (icons, range thumb, underline tabs, chip cross, the last closed fold),
   // the card media bleed, the hairlines of a plain list, the menu separator, the listbox search, the legend (outside the fieldset's flow), the offset of a menu / listbox / tooltip
-  // from its anchor, the ruler's distance from the edge (Glass.ruler reads it), the touch padding of an editable field and .g-prose
-  const margins = [...css.matchAll(/(?<![-\w])margin(?:-[a-z]+)?:\s*([^;}]+)/g)].map(m => m[1].trim()).filter(v => !/^(0|auto|0 auto)$/.test(v));
-  assert.ok(margins.length <= 22, 'non-zero margins: ' + margins.length + ' (expected the known exceptions, at most 22)');
+  // from its anchor, the ruler's distance from the edge (Glass.ruler reads it), the touch padding of an editable field, the space before the unit of an age and .g-prose
+  const margins = [...css.matchAll(/(?<![-\w])margin(?:-[a-z]+)*:\s*([^;}]+)/g)].filter(m => !/^(0|auto|0 auto)$/.test(m[1].trim()))
+    .map(m => css.slice(0, m.index).split('\n').length + ': ' + m[0].trim());   // the line and the margin: a failure names them
+  assert.ok(margins.length <= 23, 'non-zero margins: ' + margins.length + ' (expected the known exceptions, at most 23); a box placed absolutely is moved by its inset, not by a margin:\n' + margins.join('\n'));
 });
 
 // Flow: kit blocks dropped into a bare container are one gap apart, and a container with a layout of its own is left alone.
