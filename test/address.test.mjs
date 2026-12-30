@@ -26,6 +26,7 @@ function render(u, fetchMode, form = '') {
     <select name="dict"${parts ? ' data-g-select data-icon="book-open"' : ''}>${options}</select>
     <label><input type="checkbox" name="repeat" value="1"${repeat ? ' checked' : ''}> repeat</label>
     ${parts ? formParts(word, dict) : ''}
+    <a id="reset" data-g-reset role="button" data-keep="word" href="/find"${dict === 'nouns' && !repeat ? ' aria-disabled="true"' : ''}>reset</a>
   </form></aside>
   <section id="result"><ol>${[1, 2, 3].map(i => `<li>${esc(word)}-${dict}${repeat ? '-r' : ''}-${i}</li>`).join('')}</ol><a id="next" href="/find/${encodeURIComponent('дом')}?dict=cities">дом</a><script>window.ran = (window.ran || 0) + 1</script></section>
 </main>`;
@@ -585,5 +586,24 @@ test('an answer that differs only by its script: the box is not morphed, its scr
   await page.click('form > button');   // the same address again (a submit button: asked anew): its script runs again
   await page.waitForTimeout(1200);
   assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').filter(e => e.name.endsWith('/d/b')).length), n + 1);
+  assert.deepEqual(errors, []);
+});
+
+test('data-g-reset is inactive at defaults and clears the other fields, keeping data-keep', async () => {
+  await page.waitForFunction(() => window.Glass);
+  assert.equal(await page.getAttribute('#reset', 'aria-disabled'), 'true');
+  await page.fill('input[name=word]', 'лес');
+  assert.equal(await page.getAttribute('#reset', 'aria-disabled'), 'true');   // the kept field does not turn it on
+  await page.selectOption('select[name=dict]', 'all');
+  assert.equal(await page.getAttribute('#reset', 'aria-disabled'), null);
+  await page.check('input[name=repeat]');
+  await page.click('#reset');
+  assert.equal(await path_(), '/find/лес');
+  assert.equal(await page.evaluate(() => document.querySelector('select[name=dict]').value), 'nouns');
+  assert.equal(await page.evaluate(() => document.querySelector('input[name=repeat]').checked), false);
+  assert.equal(await page.evaluate(() => document.querySelector('input[name=word]').value), 'лес');
+  assert.equal(await page.getAttribute('#reset', 'aria-disabled'), 'true');
+  await page.click('#reset', { force: true });   // still nothing to reset: the click does not leave the page
+  assert.equal(await path_(), '/find/лес');
   assert.deepEqual(errors, []);
 });
