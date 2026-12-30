@@ -548,20 +548,34 @@
     track = wrapper(document.createElement('div')); track.className = 'g-tabtrack';
     panels[0].parentNode.insertBefore(track, panels[0]); panels.forEach(p => { p.hidden = false; track.appendChild(p); });
     /* the pill of the tablist is the scroll's thumb: it sits between the tab before and the tab after in step with the scroll (data-g-follow: CSS takes --g-pl / --g-pw), and lets go when the scroll ends */
-    let t0 = 0, follow = () => {
+    let t0 = 0, peeked = null, touch = null, follow = () => {
       const w = track.clientWidth, tabs = tabsOf(list); if (!w || !tabs.length) return;
       const x = Math.min(Math.max(track.scrollLeft / w, 0), tabs.length - 1), i = Math.floor(x), f = x - i, a = tabs[i], b = tabs[Math.min(i + 1, tabs.length - 1)];
       list.style.setProperty('--g-pl', a.offsetLeft + (b.offsetLeft - a.offsetLeft) * f + 'px');
       list.style.setProperty('--g-pw', a.offsetWidth + (b.offsetWidth - a.offsetWidth) * f + 'px');
       tabs.forEach((t, k) => t.style.setProperty('--g-t', Math.max(0, 1 - Math.abs(x - k)).toFixed(3)));   // how much of the chosen tab each one is: its letters take that share of the chosen colour
       list.setAttribute('data-g-follow', '');
+      tabs.forEach((t, k) => {   // what the scroll brings into view is drawn from its first pixel, not when the scroll has stopped
+        const p = mem(t, 'panel'); if (!p || !p.inert || Math.abs(x - k) >= 1) return;
+        wake(p); doze(track, p);
+        if (peeked !== t && !mem(track, 'auto')) { peeked = t; fire(list, 'g:tabpeek', { tab: t, index: k }); }   // a page that loads a panel when its tab opens can start now
+      });
+    }, ahead = dx => {   // a sideways gesture has begun: the panel it goes to is woken before the first frame of the scroll
+      const tabs = tabsOf(list), t = tabs[tabs.findIndex(t => t.getAttribute('aria-selected') === 'true') + (dx > 0 ? 1 : -1)], p = t && mem(t, 'panel');
+      if (p && p.inert) { wake(p); doze(track, p); }
     }, settle = end => {
       if (mem(track, 'auto')) return;
-      const w = track.clientWidth, i = w ? Math.round(track.scrollLeft / w) : 0, tabs = tabsOf(list), t = tabs[i];
+      const w = track.clientWidth, i = w ? Math.round(track.scrollLeft / w) : 0, tabs = tabsOf(list), t = tabs[i]; peeked = null;
       if (t && t.getAttribute('aria-selected') !== 'true') { selectTab(list, t, false, false, true); writeHash(t); }
       if (end || Math.abs(track.scrollLeft - i * w) < 1) { list.removeAttribute('data-g-follow'); list.style.removeProperty('--g-pl'); list.style.removeProperty('--g-pw'); tabs.forEach(x => x.style.removeProperty('--g-t')); }
     };
     mem(track, 'follow', follow);
+    track.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) ahead(e.deltaX); }, { passive: true });
+    track.addEventListener('touchstart', e => { touch = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+    track.addEventListener('touchmove', e => {
+      if (!touch) return; const dx = touch.x - e.touches[0].clientX, dy = touch.y - e.touches[0].clientY; if (Math.max(Math.abs(dx), Math.abs(dy)) < 3) return;
+      touch = null; if (Math.abs(dx) > Math.abs(dy)) ahead(dx);
+    }, { passive: true });
     track.addEventListener('scroll', () => { follow(); clearTimeout(t0); t0 = setTimeout(settle, 140); }, { passive: true });   // scrollend where there is one, else the pause of the scroll
     track.addEventListener('scrollend', () => { clearTimeout(t0); mem(track, 'auto', false); settle(true); });
     if (window.ResizeObserver) new ResizeObserver(() => alignTrack(list)).observe(track);
@@ -580,6 +594,17 @@
     if (smooth) mem(track, 'follow')();   // the pill is the scroll's from this very moment, not from its first frame
     track.scrollTo({ left: p.offsetLeft, behavior: smooth ? 'smooth' : 'instant' });
   }
+  /* A panel that is out of sight is not rendered (content-visibility, data-g-off): every restyle of a tab click or of a refresh skips it. It is woken before it comes into view,
+     by a click and by a swipe alike, and goes off half a second after it has left it: a panel held half way by a finger stays. */
+  function wake(p) { clearTimeout(mem(p, 'offT')); if (!p.hasAttribute('data-g-off')) return false; p.removeAttribute('data-g-off'); p.style.removeProperty('contain-intrinsic-block-size'); return true; }
+  function doze(track, p) {
+    clearTimeout(mem(p, 'offT'));
+    mem(p, 'offT', setTimeout(() => {
+      if (!p.inert || !p.isConnected || p.hasAttribute('data-g-off')) return;
+      if (Math.abs(track.scrollLeft - p.offsetLeft) < track.clientWidth - 1) return doze(track, p);
+      const cs = getComputedStyle(p); p.style.setProperty('contain-intrinsic-block-size', (p.getBoundingClientRect().height - ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((a, k) => a + parseFloat(cs[k] || 0), 0)) + 'px'); p.setAttribute('data-g-off', '');   // its height stays: the box is as high as the highest panel
+    }, 500));
+  }
   function selectTab(list, t, focus, silent, fromScroll) {
     const tabs = tabsOf(list), track = mem(list, 'track');
     tabs.forEach(x => {
@@ -587,10 +612,7 @@
       const p = mem(x, 'panel'); if (!p) return;
       if (track) {
         p.inert = !on;
-        // a panel that is out of sight is not rendered (content-visibility, data-g-off): every restyle of a tab click or of a refresh skips it. It goes off when the slide has run, not at once: it is on the screen until then
-        clearTimeout(mem(p, 'offT'));
-        if (on) { p.removeAttribute('data-g-off'); p.style.removeProperty('contain-intrinsic-block-size'); }
-        else mem(p, 'offT', setTimeout(() => { if (p.inert) { const cs = getComputedStyle(p); p.style.setProperty('contain-intrinsic-block-size', (p.getBoundingClientRect().height - ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((a, k) => a + parseFloat(cs[k] || 0), 0)) + 'px'); p.setAttribute('data-g-off', ''); } }, 500));   // its height stays: the box is as high as the highest panel
+        if (on) wake(p); else doze(track, p);
       } else p.hidden = !on;
     });
     revealTab(list, t, !silent);   // the chosen tab is brought into the strip, by a click or by a swipe of the page alike; the strip itself only scrolls, smoothly

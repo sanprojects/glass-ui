@@ -93,3 +93,23 @@ test('a swipe over a box that scrolls inside a panel turns the tab, unless the b
   assert.equal(await swipe(), 0, 'data-g-no-swipe keeps the swipe');
   await context.close();
 });
+
+test('a panel is drawn while a swipe brings it in, as after a click; it goes off again when it has left', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), p = await context.newPage(), cdp = await context.newCDPSession(p);
+  await p.setContent('<!doctype html><meta name="viewport" content="width=device-width"><body class="g-root" style="margin:0"><div><div role="tablist"><button role="tab">A</button><button role="tab">B</button><button role="tab">C</button></div>'
+    + ['A', 'B', 'C'].map(x => `<div role="tabpanel"><div style="height:700px">${x}</div></div>`).join('') + '</div></body>');
+  await p.addStyleTag({ path: new URL('../glass-ui.css', import.meta.url).pathname }); await p.addScriptTag({ path: new URL('../glass-ui.js', import.meta.url).pathname });
+  await p.evaluate(() => { Glass.init(document); window.peeks = []; document.addEventListener('g:tabpeek', e => peeks.push(e.detail.index)); });
+  const off = () => p.evaluate(() => [...document.querySelectorAll('[role="tabpanel"]')].map(x => x.hasAttribute('data-g-off')));
+  const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x == null ? [] : [{ x, y: 400 }] });
+  await p.waitForFunction(() => document.querySelectorAll('[role="tabpanel"][data-g-off]').length === 2);
+  await touch('touchStart', 350); for (let x = 340; x >= 250; x -= 10) { await touch('touchMove', x); await p.waitForTimeout(16); }
+  assert.ok(await p.evaluate(() => document.querySelector('.g-tabtrack').scrollLeft) > 20, 'the finger drags the track');
+  assert.deepEqual(await off(), [false, false, true], 'the next panel is drawn, the far one is not');
+  await p.waitForTimeout(900); assert.deepEqual(await off(), [false, false, true], 'held half way it stays drawn');
+  assert.deepEqual(await p.evaluate(() => peeks), [1], 'the page is told once');
+  for (let x = 240; x >= 60; x -= 20) { await touch('touchMove', x); await p.waitForTimeout(16); } await touch('touchEnd');
+  await p.waitForFunction(() => document.querySelectorAll('[role="tab"]')[1].getAttribute('aria-selected') === 'true');
+  await p.waitForFunction(() => document.querySelectorAll('[role="tabpanel"][data-g-off]').length === 2); assert.deepEqual(await off(), [true, false, true]);
+  await context.close();
+});
