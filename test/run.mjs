@@ -23,7 +23,7 @@ const PLAN = { page: [2, 5, 1], address: [2, 5], overflow: [1, 5], smoke: [4, 5]
 /* a clock of their own: these measure moments shorter than the fast one can tell (1 is the real one). Each is a part by itself */
 const OWN = {
   'an answer that differs only by its script': [1], 'typing in it is one request after the pause': [1], 'a select that loads its list (data-load-list): the value': [1],
-  'a tick that changes the number drums it': [1], 'elapsed and remaining time show their number': [1], 'busy: a quick answer shows nothing': [1],
+  'words that change with the numbers': [1], 'a tick that changes the number drums it': [1], 'elapsed and remaining time show their number': [1], 'busy: a quick answer shows nothing': [1],
   'the hover held back while the page animates': [1], 'what changes elsewhere while rows glide': [1], 'a browser that does not keep up': [2, 1],
   'a small change does not restyle the rows': [1], 'numbers that turn in a long list': [1],
 };

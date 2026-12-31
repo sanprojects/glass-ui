@@ -225,6 +225,34 @@ test('page: a long text written anew (too long to mark by words) runs the wave o
   assert.deepEqual(lit, [true, 1, true]);
 });
 
+test('page: words that change with the numbers: the numbers turn all the same, of the words only what is new is marked', async () => {
+  const cases = [
+    ['14 минут 1 секунда', '14 минут 2 секунды', '14 минут <2> секунд[ы]'],         // the end of a word
+    ['14 минут 4 секунды', '14 минут 5 секунд', '14 минут <5> секунд'],             // a word that got shorter: nothing of it is new
+    ['1 минута 59 секунд', '2 минуты', '<2> минут[ы]'],                             // the seconds are gone
+    ['2 минуты', '2 минуты 1 секунда', '2 минуты <1> [секунда]'],                   // and come again: the number turns in from nothing
+    ['1 день 23 часа 59 минут 59 секунд', '2 дня', '<2> [дня]'],
+    ['11 месяцев 30 дней', '1 год', '<1> [год]'],
+    ['Found 9 rows', 'Found 12 rows in 3 files', 'Found <12> rows [in] <3> [files]'],
+    ['5 мин', '6 мин', '<6> мин'],
+    ['no numbers here', 'other words here', '[other words] here'],
+  ];
+  const r = await page.evaluate(async cases => {
+    Glass.morph.motion(0);
+    const box = document.getElementById('below'), wait = ms => new Promise(r => setTimeout(r, ms));
+    box.innerHTML = cases.map(() => '<p style="margin:0"></p>').join(''); const ps = [...box.children]; ps.forEach((p, i) => { p.textContent = cases[i][0]; }); box.scrollIntoView();
+    await wait(1500);
+    ps.forEach((p, i) => { p.textContent = cases[i][1]; });
+    await wait(60);
+    const during = ps.map(p => [...p.childNodes].map(n => n.nodeType === 3 ? n.nodeValue : n.classList.contains('g-reel') ? '<' + n.getAttribute('aria-label') + (n.querySelector('.g-reel__strip') ? '' : ' still') + '>' : '[' + n.textContent + ']').join(''));
+    await wait(1500);
+    const after = ps.map(p => p.childNodes.length === 1 && p.textContent);
+    box.textContent = 'below'; scrollTo(0, 0); await wait(1500);
+    return { during, after };
+  }, cases);
+  assert.deepEqual(r, { during: cases.map(c => c[2]), after: cases.map(c => c[1]) });   // and then a plain text again, one node
+});
+
 test('page: a long text that grows (a log written again with a line more) marks only its new tail each time, not the whole text', async () => {
   const lines = n => Array.from({ length: n }, (_, i) => 'line ' + i + ' of the log, it says what happened').join('\n');   /* 40 lines: ~320 words */
   await page.evaluate(t => { document.getElementById('below').textContent = t; }, lines(40));

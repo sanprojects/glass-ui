@@ -9,7 +9,8 @@
 //   script  ms of scripts (CDP Performance ScriptDuration)       style+layout  ms of RecalcStyle + Layout
 //   cpu     ms of all the browser's threads busy (trace: RunTask of every thread: main, compositor, raster) - the stand-in for energy
 //   paint   ms of Paint + Raster tasks   long    tasks over 50 ms on the main thread   gap  the longest gap between two frames (16.7 = smooth)   frames  drawn
-// scenarios: long (3000 characters, all new), mid (400 characters, every other word new), many (200 short texts at once; only those on the screen animate)
+// scenarios: long (3000 characters, all new), mid (400 characters, every other word new), many (200 short texts at once; only those on the screen animate),
+//            ago (30 short texts at once in which numbers and words change)
 // devices: desktop (1280x900) and mobile (375x812, 3x, CPU slowed 4 times)
 import { chromium } from 'playwright';
 import http from 'node:http';
@@ -30,6 +31,7 @@ const cut = (t, n) => t.slice(0, n).replace(/\s\S*$/, '');
 const scenarios = {
   long: () => { const a = cut(pick(WORDS, 700).join(' '), 3000), b = cut(pick(WORDS2, 700).join(' '), 3000); return { from: [a], to: [b] }; },
   mid: () => { const w = pick(WORDS, 60); const a = cut(w.join(" "), 400), b = cut(w.map((x, i) => i % 2 ? WORDS2[i % WORDS2.length] : x).join(" "), 400); return { from: [a], to: [b] }; },
+  ago: () => ({ from: Array.from({ length: 30 }, () => '36 лет 5 месяцев 12 дней 14 минут 59 секунд'), to: Array.from({ length: 30 }, () => '36 лет 5 месяцев 12 дней 15 минут 1 секунда') }),
   many: () => ({ from: Array.from({ length: 200 }, () => pick(WORDS, 6).join(' ')), to: Array.from({ length: 200 }, () => pick(WORDS2, 6).join(' ')) }),
 };
 const devices = { desktop: { viewport: { width: 1280, height: 900 }, scale: 1, cpu: 1 }, mobile: { viewport: { width: 375, height: 812 }, scale: 3, cpu: 4, mobile: true } };

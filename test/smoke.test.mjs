@@ -385,9 +385,9 @@ test('watch: a text in which only a number changed turns the number, the words a
   assert.deepEqual({ reels: r.reels, words: r.words, after: r.after }, { reels: 1, words: 0, after: { ghosts: 0, anims: 0, reels: 0, text: 'Осталось 6 мин' } });
 });
 
-test('watch: a text in which a word changed too is marked as words, not turned', async () => {
+test('watch: a text in which a word changed too: the word is marked, the number turns all the same', async () => {
   const r = await watched('<p>Осталось 5 мин</p>', `box.querySelector('p').textContent = 'Готово 6 мин';`);
-  assert.deepEqual({ reels: r.reels, words: r.words > 0, after: r.after }, { reels: 0, words: true, after: { ghosts: 0, anims: 0, reels: 0, text: 'Готово 6 мин' } });
+  assert.deepEqual({ reels: r.reels, words: r.words > 0, after: r.after }, { reels: 1, words: true, after: { ghosts: 0, anims: 0, reels: 0, text: 'Готово 6 мин' } });
 });
 
 test('morph: a line with a count and a date turns the numbers that changed, the date stays', async () => {

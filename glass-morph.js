@@ -14,7 +14,8 @@
  *   - in a text that changed the new words run a wave of colour, left to right (.g-morph-word); a change that adds no word runs it over the whole text;
  *   - a number that became another number (6 -> 13, 63% -> 71%) turns its changed digits like the reels of an odometer: units first, up when it grew,
  *     down when it fell (.g-reel). Also inside a text: when only its numbers changed ("Осталось 5 мин" -> "6 мин") the words around them stay
- *     and each changed number turns; a word that changed too is marked as words (.g-morph-word), not turned.
+ *     and each changed number turns. In a short text where words changed too ("1 minute 59 seconds" -> "2 minutes") the numbers still turn, and of the
+ *     words only what is new is marked: a new word, or the new end of a word that is the same but for its end (minute|s).
  * Returns a Promise: true when the DOM is patched, false when a newer call for the same target superseded this one.
  * How an old element is paired with a new one (siblings of one parent): 1) by key: opts.key(el), data-key or id (only when it is unique among
  * the siblings; the same id on every row is ignored), otherwise by tag + text (a list row is its word), and with no text by tag + src / href / name /
@@ -315,7 +316,7 @@
     function reel(t, to, T, line) {   /* line: the height of a line of its host, when it was read before the patch */
       blurFilters();
       const from = t.nodeValue, n = Math.max(from.length, to.length), a = from.padStart(n, '\0'), b = to.padStart(n, '\0');
-      const up = parseFloat(to.replace(/[^\d.]/g, '')) >= parseFloat(from.replace(/[^\d.]/g, ''));   /* the number grew: the reels run up */
+      const up = !(parseFloat(to.replace(/[^\d.]/g, '')) < parseFloat(from.replace(/[^\d.]/g, '')));   /* the number grew, or there was none: the reels run up */
       const board = el('g-reel'); if (line > 0) board.style.setProperty('--g-reel-h', line + 'px'); board.setAttribute('aria-label', to.trim()); board.setAttribute('role', 'text');
       let changed = 0;
       for (let i = n - 1; i >= 0; i--) {   /* right to left: the units run first */
@@ -420,14 +421,49 @@
       const out = () => { if (!run) return; if (on) { const s = mark(run, at / total); spans.push(s); frag.appendChild(s); } else frag.appendChild(document.createTextNode(run)); run = ''; };
       b.forEach((x, j) => { if (fresh[j] !== on) { out(); on = fresh[j]; at = pos; } run += x; pos += x.length; });
       out();
-      const host = t.parentElement;
+      lightUp(t.parentElement, spans, ctx);
+      return frag;
+    }
+    /* the marked parts of a text become plain text again, all together, when their wave is over */
+    function lightUp(host, spans, ctx) {
       let over = false;
       const lit = { _at: () => over ? null : host, _plain: () => { over = true; host._gRun = null; spans.forEach(s => { if (s.parentNode) s.replaceWith(document.createTextNode(s.textContent)); }); if (host.isConnected) host.normalize(); } };   /* plain text again, one node */
       const finish = () => plainAgain([lit]);
       finishTogether(lit, ctx.T.word + 60);
       spans.forEach(s => { s._finish = finish; });
       ctx.words.push([host, finish]);
-      return frag;
+    }
+    /* A short text in which words changed with the numbers ("1 minute 59 seconds" -> "2 minutes"): a number is paired with the number it was and turns, a number that
+       came turns in from nothing, and only what is new of the words is marked (minute|s). The pairs are the best alignment of the two texts: the same piece, then
+       a word with another end, then a number with a number. Returns what reelsOf returns; null when no number changed, or when the text is long or has many of
+       them (a log, a list in one text): a board is a dozen nodes, words() marks such a text for less. */
+    const PIECES = /(\d[\d\s.,]*\d|\d|\s+)/, SHORT = 200, WORD = /^\p{L}+$/u, digit = x => /^\d/.test(x);
+    const stem = (x, y) => { let k = 0; while (k < x.length && x[k] === y[k]) k++; return k >= 3 && k * 2 >= Math.max(x.length, y.length) && WORD.test(x) && WORD.test(y) ? k : 0; };   /* how much of the word stays */
+    function turned(from, to, o, ctx, host, line) {
+      if (from.length > SHORT || to.length > SHORT || !/\d/.test(from) || !/\d/.test(to)) return null;
+      const a = from.split(PIECES).filter(x => x.trim()), all = to.split(PIECES).filter(Boolean), b = all.filter(x => x.trim()), n = a.length, m = b.length;
+      const like = (x, y) => x === y ? 4 : digit(x) && digit(y) ? 2 : stem(x, y) ? 3 : 0;
+      const best = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1)), was = [];   /* was: the old piece of each new one */
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) { const l = like(a[i], b[j]); best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], l && l + best[i + 1][j + 1]); }
+      for (let i = 0, j = 0; i < n && j < m;) { const l = like(a[i], b[j]); if (l && best[i][j] === l + best[i + 1][j + 1]) was[j++] = a[i++]; else if (best[i][j] === best[i + 1][j]) i++; else j++; }
+      const turns = b.filter((x, j) => digit(x) && was[j] !== x).length;
+      if (!turns || turns > 12) return null;
+      const frag = document.createDocumentFragment(), nodes = [], boards = [], spans = [];
+      let run = '', on = false, at = 0, pos = 0, j = 0;
+      const add = e => { nodes.push(e); frag.appendChild(e); return e; };
+      const out = () => { if (run) { if (on) spans.push(add(mark(run, at / to.length))); else add(document.createTextNode(run)); } run = ''; };
+      const say = (x, lit) => { if (!x) return; if (lit !== on) { out(); on = lit; } if (!run) at = pos; run += x; pos += x.length; };
+      const isNew = k => k < m && was[k] === undefined && !digit(b[k]);
+      all.forEach(x => {
+        if (!x.trim()) return say(x, on && !!run && isNew(j));   /* a space joins two new words, as in words() */
+        const old = was[j++];
+        if (digit(x) && old !== x) { out(); boards.push(add(reel(document.createTextNode(old || ''), x, ctx.T, line))); pos += x.length; return; }
+        const k = old === x ? x.length : old === undefined ? 0 : stem(old, x);
+        say(x.slice(0, k), false); say(x.slice(k), o.flash !== false);
+      });
+      out();
+      if (spans.length) lightUp(host, spans, ctx);
+      return { frag, nodes, boards };
     }
     /* a marked part of a text: the text itself, in a span the stylesheet runs the wave over; --g-wave-at (0..1) is where in the text it starts */
     function mark(text, at) {
@@ -476,8 +512,9 @@
           if (t) {
             node = t;
             if (t.nodeValue !== nk.nodeValue) {
-              const parts = ctx.play && o.reel !== false && t.parentElement ? numSplit(t.nodeValue, nk.nodeValue) : null;   /* only numbers changed: they turn, the text around them stays */
-              if (parts && (ctx.view ? ctx.view.get(t.parentElement) : inView(t.parentElement))) { const d = reelsOf(parts, ctx.T, ctx.view && ctx.view.get(t.parentElement)); node = d.frag; (ctx.arms || (ctx.arms = [])).push(...d.boards); }   /* the old node stays at the cursor and goes below */
+              const host = t.parentElement, turns = ctx.play && o.reel !== false && host && /\d/.test(t.nodeValue) && (ctx.view ? ctx.view.get(host) : inView(host)), line = ctx.view && ctx.view.get(host);
+              const parts = turns ? numSplit(t.nodeValue, nk.nodeValue) : null, d = parts ? reelsOf(parts, ctx.T, line) : turns ? turned(t.nodeValue, nk.nodeValue, o, ctx, host, line) : null;   /* the numbers turn, the text around them stays */
+              if (d) { node = d.frag; (ctx.arms || (ctx.arms = [])).push(...d.boards); }   /* the old node stays at the cursor and goes below */
               else if (ctx.play && o.flash !== false && t.parentElement && !faraway(ctx, t.parentElement) && (node = words(t, nk.nodeValue, ctx))) { /* the new words (the whole text when none is new) are marked; the old node goes below */ }
               else { node = t; t.nodeValue = nk.nodeValue; }
             }
@@ -1281,7 +1318,8 @@
         const seen = shown(e);
         if (!seen) return;   /* not on the screen: the new text is there, nothing turns or lights up */
         const split = o.reel !== false ? numSplit(from, to) : null;
-        if (split && turns < 100) { t.nodeValue = from; const d = reelsOf(split, T); t.replaceWith(d.frag); boards.push(...d.boards); turns += d.boards.length; e._gRun = { to, nodes: d.nodes, at: performance.now() }; }   /* measured with the reads of the update */
+        const d = o.reel === false || turns >= 100 ? null : split ? reelsOf(split, T) : turned(from, to, o, ctx, e);
+        if (d) { t.nodeValue = from; t.replaceWith(d.frag); boards.push(...d.boards); turns += d.boards.length; e._gRun = { to, nodes: d.nodes, at: performance.now() }; }   /* measured with the reads of the update */
         else if (o.flash !== false) { t.nodeValue = from; const f = words(t, to, ctx); if (f) { const nodes = [...f.childNodes]; t.replaceWith(f); e._gRun = { to, nodes, at: performance.now() }; } else t.nodeValue = to; }
       });
       /* where each one stood: its own place, or the place of the old one it is (page coordinates to the viewport), and on it what runs now (a glide
