@@ -535,7 +535,7 @@
      With panels their scroll box goes along. Tabs wider than their box scroll themselves, natively. Not on a tab with data-g-no-swipe (a button that adds one), and not past it; on the tablist it turns this off. */
   const SWIPE = 120;   // px of the gesture from one tab to the next
   function swipeTabs(list) {
-    let from = -1, x = 0, idle = 0, spent = false, last = 0, stamp = 0, turned = 0, touch = null;
+    let from = -1, x = 0, idle = 0, spent = false, ours = false, peak = 0, low = Infinity, recent = [], stamp = 0, turned = 0, touch = null;
     const can = () => !list.hasAttribute('data-g-no-swipe') && list.scrollWidth <= list.clientWidth + 1, open = t => t && t.offsetWidth && !t.disabled && t.getAttribute('aria-disabled') !== 'true' && !t.hasAttribute('data-g-no-swipe');
     const move = d => {
       const tabs = tabsOf(list), track = mem(list, 'track');
@@ -556,15 +556,22 @@
         if (turned) to.click();
       }
     };
+    /* A trackpad does not say where one swipe ends and the next begins: after the fingers have left, the system sends a coasting that only slows down. So after a turn the events are spent until the speed has fallen
+       and rises again (the next swipe), or has not fallen in a quarter of a second (the fingers are still moving), or there was a pause. The gesture is the tabs' to its end, its slanted tail too: the page does not move. */
     list.addEventListener('wheel', e => {
-      if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || !can()) return;
-      e.preventDefault();   // the browser does not go back in its history
-      const d = e.deltaX * (e.deltaMode ? 40 : 1), gap = e.timeStamp - stamp, a = Math.abs(d) * 16 / Math.max(gap, 16);   // a: px a frame, as a busy page gets several events as one
-      clearTimeout(idle); idle = setTimeout(end, 120);
-      if (gap > 200) { end(); if (e.timeStamp - turned > 600) { spent = false; last = 0; } } stamp = e.timeStamp;   // the event's own time: a page busy with the chosen tab hands the rest of the coasting over late
-      if (spent && a > last * 1.5 + 8) spent = false;   // the coasting of a swipe only slows down: a faster event is the next swipe
-      last = a; if (spent) return;
-      move(d); if (from >= 0 && Math.abs(x - from) >= 1) { spent = true; end(); turned = performance.now(); }
+      if (e.ctrlKey || !can()) return;
+      const dx = Math.abs(e.deltaX), dy = Math.abs(e.deltaY), gap = e.timeStamp - stamp, k = e.deltaMode ? 40 : 1;
+      if (gap > 200 || (dy > 2 * dx && dy * k > 8)) ours = false;
+      if (!ours && dx <= dy) return;
+      if (e.cancelable) e.preventDefault();   // nor does the browser go back in its history
+      if (gap > 200) recent = []; recent = [...recent.slice(-2), [dx * k, Math.max(gap, 8)]];
+      const a = recent.reduce((n, e) => n + e[0], 0) * 16 / Math.max(recent.reduce((n, e) => n + e[1], 0), 16);   // px a frame over the last three events: they come unevenly, and a busy page gets several as one
+      ours = true; stamp = e.timeStamp; clearTimeout(idle); idle = setTimeout(end, 120);
+      if (gap > 200) { end(); if (performance.now() - e.timeStamp < 60 || e.timeStamp - turned > 600) { spent = false; peak = 0; } }   // a pause, not a page that was busy
+      if (a > peak) { peak = a; low = Infinity; } else if (a < peak / 2) low = Math.min(low, a);
+      if (spent && (a > low * 2 + 4 || (e.timeStamp - turned > 250 && a > peak * .7))) { spent = false; peak = a; low = Infinity; }
+      if (spent) return;
+      move(e.deltaX * k); if (from >= 0 && Math.abs(x - from) >= 1) { spent = true; end(); turned = performance.now(); }
     }, { passive: false });
     list.addEventListener('touchstart', e => { end(); touch = e.touches.length === 1 && can() ? { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false } : null; }, { passive: true });
     list.addEventListener('touchmove', e => {   // CSS gives the sideways axis to this handler (touch-action)
