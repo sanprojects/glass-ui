@@ -63,11 +63,26 @@
 	}
 	function shader(type, src) {
 		var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-		return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+		return s;   /* a shader that did not compile fails the link: asking here would wait for it */
 	}
+	/* The shader takes the driver 50-150 ms the first time it meets it (a first visit); asked for the result at once, the page stands still for all of it. So the link is only started here and polled
+	   (KHR_parallel_shader_compile; without it the answer is asked for at once, as before), and the poster stays until it is done.
+	   data-gpu on the scene: the same picture by WebGPU when glass-gpu.js is on the page and the browser has it; else by WebGL. */
+	var live = false, pend = 0, gpu = null, tried = false, dot = null;
 	/* a throw half way (a context the browser has already lost: createShader gives null and shaderSource throws, iOS 16 on /balda,
 	   19.11.2026) must not leave a canvas with no uniforms behind: the next start() would take it as built and draw() would read loc.res of undefined */
-	function build() { try { if (make()) return true; } catch (e) {} cv = gl = null; return false; }
+	function build() {
+		if (!tried && scene.hasAttribute('data-gpu') && window.Glass && Glass.gpu) {
+			tried = true; pend = 1;
+			Glass.gpu(Glass.gpu.waves, 96, function () { gpu = cv = null; live = false; sync(); }).then(function (g) {   /* the device is lost: the next start() is WebGL */
+				pend = 0;
+				if (g) { gpu = g; cv = g.canvas; cv.className = 'waves-canvas'; cv.setAttribute('aria-hidden', 'true'); live = true; }
+				sync();
+			});
+			return false;
+		}
+		try { if (make() || pend) return live; } catch (e) {} cv = gl = null; return false;
+	}
 	function make() {
 		cv = document.createElement('canvas');
 		cv.className = 'waves-canvas'; cv.setAttribute('aria-hidden', 'true');
@@ -77,6 +92,18 @@
 		var vs = gl && shader(gl.VERTEX_SHADER, VS), fs = gl && shader(gl.FRAGMENT_SHADER, FS);
 		if (!vs || !fs) { cv = gl = null; return false; }
 		prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+		var px = gl.getExtension('KHR_parallel_shader_compile');
+		if (!px) return linked();
+		(function poll() {
+			pend = 0;
+			if (!gl) return;
+			if (!gl.isContextLost() && !gl.getProgramParameter(prog, px.COMPLETION_STATUS_KHR)) { pend = setTimeout(poll, 16); return; }
+			try { if (!linked()) soft = true; } catch (e) { cv = gl = null; soft = true; }
+			sync();
+		})();
+		return live;
+	}
+	function linked() {
 		if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { cv = gl = null; return false; }
 		gl.useProgram(prog);
 		var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
@@ -84,7 +111,7 @@
 		var a = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
 		loc = { res: gl.getUniformLocation(prog, 'uRes'), e: gl.getUniformLocation(prog, 'uE'), t: gl.getUniformLocation(prog, 'uT'), c: gl.getUniformLocation(prog, 'uC') };
 		cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); }, false);
-		return true;
+		return live = true;
 	}
 	function size() {
 		/* one size on every page: the window's, whatever the scene around it (the home page's is taller), centred; the browser stretches the small picture up */
@@ -93,8 +120,13 @@
 		if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
 	}
 	function draw() {
-		if (!cv || !cv.parentNode) return false;
+		if (!live || !cv || !cv.parentNode) return false;
 		size();
+		if (gpu) {
+			var u = new Float32Array(24); u.set([cv.width, cv.height - 2 * EDGE * SCALE, EDGE * SCALE, acc]);
+			colours().forEach(function (c, i) { u.set(c, 4 + i * 4); });
+			gpu.draw(u); return true;
+		}
 		gl.viewport(0, 0, cv.width, cv.height);
 		gl.uniform2f(loc.res, cv.width, cv.height - 2 * EDGE * SCALE);
 		gl.uniform1f(loc.e, EDGE * SCALE);
@@ -119,10 +151,15 @@
 	var reduce = matchMedia('(prefers-reduced-motion: reduce)');
 	/* the colour [r, g, b] 0..1 at a point of the window (glass-tint.js: the browser's bars take it); null when the waves are not drawn */
 	function pixel(x, y) {
-		if (!cv || !cv.parentNode || gl.isContextLost() || !draw()) return null;
+		if (!cv || !cv.parentNode || (gl && gl.isContextLost()) || !draw()) return null;
 		var r = cv.getBoundingClientRect(), d = new Uint8Array(4);
 		if (!r.width || !r.height) return null;
 		var px = Math.min(cv.width - 1, Math.max(0, Math.floor((x - r.left) / r.width * cv.width))), py = Math.min(cv.height - 1, Math.max(0, Math.floor((1 - (y - r.top) / r.height) * cv.height)));
+		if (gpu) {   /* read in the task that drew it, through a 2D canvas: a WebGPU buffer comes back only later */
+			dot = dot || document.createElement('canvas').getContext('2d', { willReadFrequently: true }); dot.canvas.width = dot.canvas.height = 1;
+			dot.drawImage(cv, px, cv.height - 1 - py, 1, 1, 0, 0, 1, 1); d = dot.getImageData(0, 0, 1, 1).data;
+			return [d[0] / 255, d[1] / 255, d[2] / 255];
+		}
 		gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
 		return [d[0] / 255, d[1] / 255, d[2] / 255];
 	}
@@ -130,7 +167,7 @@
 	function start() {
 		if (!haveColours()) return;
 		if (reduce.matches) return;   /* PERF: CSS poster, no WebGL */
-		if (soft || (!cv && !build())) return;
+		if (soft || pend || (!live && !build()) || !live) return;   /* still being built: sync() comes again when it is */
 		if (!cv.parentNode) scene.appendChild(cv);
 		scene.classList.add('is-waves');
 		draw(); later();

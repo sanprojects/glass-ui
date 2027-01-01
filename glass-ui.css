@@ -783,6 +783,12 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 [aria-expanded="true"][data-icon="chevron-down"]::before, [aria-expanded="true"][data-icon-end="chevron-down"]::after { transform: rotate(180deg); }
 [data-g-password][aria-pressed="true"] { --g-is: var(--g-i-eye-off); }
 .g-input-end[hidden] { display: none; }
+/* voice input (glass-voice.js) and the clear cross share one place: the microphone in an empty field and while it listens, the cross in a filled one */
+.g-input-wrap > :is([data-g-clear-input]:not([hidden]) ~ .g-voice[aria-pressed="false"], .g-voice:has(~ [data-g-clear-input]:not([hidden]))[aria-pressed="false"]) { display: none; }
+.g-input-wrap:has(> .g-voice[aria-pressed="true"]) > [data-g-clear-input] { display: none; }
+.g-voice[aria-pressed="true"] { color: var(--g-danger-text); animation: g-voice 1.2s ease-in-out infinite alternate; }
+@keyframes g-voice { to { background: var(--g-fill-strong); } }
+@media (prefers-reduced-motion: reduce) { .g-voice { animation: none; } }
 .g-input-wrap:has([data-g-clear-input]) { --g-native-clear: none; }   /* the kit's cross replaces the browser's (a :has() left of the cross would restyle the page) */
 .g-input-wrap > input::-webkit-search-cancel-button { display: var(--g-native-clear, block); }
 /* a field that cannot be edited (readonly, disabled) has no clear cross: it fades out after --g-ro-delay and comes back when the field becomes writable */

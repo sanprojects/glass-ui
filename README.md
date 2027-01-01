@@ -141,6 +141,9 @@ Also in the demo, without screenshots here:
 | `glass-ui-liquid.js` | optional animated background |
 | `glass-tint.js` | optional: the browser's bars take the colour of the scene (`data-g-tint`) |
 | `glass-waves.css` / `.js` | optional "Waves" background (`data-scene="waves"` on the scene, coloured by `--sc0..--sc4`; a panel chip with `data-tinted` keeps it when a colour is picked) |
+| `glass-voice.js` | optional voice input: `<input data-g-voice>` in a `.g-input-wrap` gets a microphone where the browser has speech recognition (`data-lang`, `data-voice-label`, `data-voice-denied`) |
+| `glass-span.js` | optional calendar-exact running time since or until a moment: `<time data-g-span datetime="…" data-zone="Europe/Moscow" data-parts="3">`, `Glass.span(ms, { zone, parts, lang })`. Needs `Temporal`; without it the page's own text stays |
+| `glass-gpu.js` | optional WebGPU for a full-canvas shader, `Glass.gpu(wgsl, bytes)`; the Waves background uses it with `data-gpu` on the scene, WebGL otherwise |
 | `glass-appearance.css` / `.js` | optional settings panel used by the demo |
 
 Each file also ships as `.min.css` / `.min.js`.
