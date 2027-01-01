@@ -163,7 +163,7 @@
 		gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
 		return [d[0] / 255, d[1] / 255, d[2] / 255];
 	}
-	scene.__waves = { pixel: pixel };
+	scene.__waves = { pixel: pixel, kind: function () { return live ? (gpu ? 'gpu' : 'gl') : ''; } };
 	function start() {
 		if (!haveColours()) return;
 		if (reduce.matches) return;   /* PERF: CSS poster, no WebGL */
