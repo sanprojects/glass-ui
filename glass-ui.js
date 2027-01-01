@@ -524,9 +524,12 @@
   }
   /* The pill of a tablist at the place x (1.4: between the tab 1 and the tab 2). data-g-follow: CSS takes --g-pl / --g-pw; --g-t is how much of the chosen tab each one is, its letters take that share of the chosen colour */
   function pillAt(list, x) {
+    if (Math.abs(x - Math.round(x)) < .003) x = Math.round(x);   // at a tab: a scroll stops on whole pixels, its box may be wider by a part of one
     const tabs = tabsOf(list), i = Math.floor(x), f = x - i, a = tabs[i], b = tabs[Math.min(i + 1, tabs.length - 1)];
-    list.style.setProperty('--g-pl', a.offsetLeft + (b.offsetLeft - a.offsetLeft) * f + 'px');
-    list.style.setProperty('--g-pw', a.offsetWidth + (b.offsetWidth - a.offsetWidth) * f + 'px');
+    /* in fractions of a pixel (offsetLeft is rounded), so that the pill does not twitch when the scroll lets it go to its tab */
+    const box = list.getBoundingClientRect(), k = Math.abs(list.offsetWidth - box.width) < 1 ? 1 : list.offsetWidth / box.width || 1, ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(), la = (ra.left - box.left) * k, lb = (rb.left - box.left) * k;
+    const left = la + (lb - la) * f - list.clientLeft + list.scrollLeft, width = (ra.width + (rb.width - ra.width) * f) * k;
+    list.style.setProperty('--g-pl', left + 'px'); list.style.setProperty('--g-pw', width + 'px');
     tabs.forEach((t, k) => t.style.setProperty('--g-t', Math.max(0, 1 - Math.abs(x - k)).toFixed(3)));
     if (!list.hasAttribute('data-g-follow')) list.setAttribute('data-g-follow', '');
   }

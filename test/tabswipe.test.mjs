@@ -66,6 +66,15 @@ test('a refresh that marks the same tab again does not break the swipe off', asy
   await tabs(3); const lift = await finger(-250); await p.evaluate(async () => { const t = document.getElementById('l').children[0]; t.removeAttribute('aria-selected'); await 0; t.setAttribute('aria-selected', 'true'); }); assert.ok((await state()).follow);
   await lift(); await p.waitForTimeout(700); assert.deepEqual((await state()).log, [1]);
 });
+test('the pill does not twitch when the swipe lets it go, and the strip has no rubber band', async () => {
+  for (const panels of [false, true]) {
+    await tabs(3, { panels, list: 'data-block' }); await p.evaluate(() => { const l = document.getElementById('l'); l.style.width = '100.3px'; l.style.width = ''; l.parentNode.style.width = '371.3px';
+      const pills = window.pills = []; let n = 0; (function f() { const c = getComputedStyle(l, '::after'); pills.push([l.hasAttribute('data-g-follow'), parseFloat(c.left), parseFloat(c.width), l.getBoundingClientRect().left]); if (++n < 400) requestAnimationFrame(f); })(); });
+    await swipe(300, { wait: 1200 }); assert.equal((await state()).on, 1); const all = await p.evaluate(() => window.pills), i = all.findLastIndex(x => x[0]), end = all.slice(i);
+    for (const k of [1, 2]) { const v = end.map(x => x[k]); assert.ok(Math.max(...v) - Math.min(...v) < .1, `${k === 1 ? 'left' : 'width'} ${Math.min(...v)} to ${Math.max(...v)}`); }
+    assert.deepEqual([...new Set(all.map(x => x[3]))].length, 1, 'the strip stands still'); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.g-tabswipe')).overscrollBehaviorX), 'none');
+  }
+});
 test('another width chooses nothing', async () => {
   await tabs(4, { on: 2 }); await p.setViewportSize({ width: 300, height: 844 }); await p.waitForTimeout(400); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(400); const s = await state(); assert.equal(s.on, 2); assert.deepEqual(s.log, []);
   await swipe(250); assert.deepEqual((await state()).log, [3]);
