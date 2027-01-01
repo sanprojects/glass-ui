@@ -88,3 +88,19 @@ test('waves: drawn once the shader is linked, whether the driver has it at once 
     await page.close();
   }
 });
+
+test('waves: a WebGPU picture that cannot be read back is given up for WebGL, without an error', async () => {
+  const page = await open('', [], `(() => { const P = WebGL2RenderingContext.prototype, name = P.getParameter; P.getParameter = function (n) { return n === 0x9246 ? 'Test GPU' : name.call(this, n); };
+    CanvasRenderingContext2D.prototype.getImageData = () => null; })()`);
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.evaluate(() => { Glass.gpu = async () => { const canvas = document.createElement('canvas'); canvas.getContext('2d'); return { canvas, draw() {} }; };
+    const s = document.createElement('div'); s.className = 'scene'; s.id = 'scene'; s.dataset.scene = 'waves'; s.dataset.gpu = ''; s.style.cssText = '--sc0: #001a27; --sc1: #2b7797; --sc2: #6d8dbc; --sc3: #378489; --sc4: #5788af'; document.body.append(s); });
+  await page.addScriptTag(at('glass-waves.js'));
+  await page.waitForFunction(() => document.querySelector('.scene').__waves.kind() === 'gpu');
+  assert.equal(await page.evaluate(() => document.querySelector('.scene').__waves.pixel(50, 50)), null);
+  await page.waitForFunction(() => document.querySelector('.scene').__waves.kind() === 'gl');
+  assert.ok(await page.evaluate(() => document.querySelector('.scene').__waves.pixel(50, 50).some(v => v > 0)));
+  assert.equal(await page.locator('.waves-canvas').count(), 1);
+  assert.deepEqual(errors, []);
+  await page.close();
+});

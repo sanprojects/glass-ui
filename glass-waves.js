@@ -74,7 +74,7 @@
 	function build() {
 		if (!tried && scene.hasAttribute('data-gpu') && window.Glass && Glass.gpu) {
 			tried = true; pend = 1;
-			Glass.gpu(Glass.gpu.waves, 96, function () { gpu = cv = null; live = false; sync(); }).then(function (g) {   /* the device is lost: the next start() is WebGL */
+			Glass.gpu(Glass.gpu.waves, 96, ungpu).then(function (g) {   /* the device is lost: the next start() is WebGL */
 				pend = 0;
 				if (g) { gpu = g; cv = g.canvas; cv.className = 'waves-canvas'; cv.setAttribute('aria-hidden', 'true'); live = true; }
 				sync();
@@ -82,6 +82,11 @@
 			return false;
 		}
 		try { if (make() || pend) return live; } catch (e) {} cv = gl = null; return false;
+	}
+	function ungpu() {   /* the device is lost, or its picture cannot be read: its canvas goes, WebGL draws from here on */
+		if (!gpu) return;
+		if (cv && cv.parentNode) cv.parentNode.removeChild(cv);
+		gpu = cv = null; live = false; sync();
 	}
 	function make() {
 		cv = document.createElement('canvas');
@@ -157,7 +162,9 @@
 		var px = Math.min(cv.width - 1, Math.max(0, Math.floor((x - r.left) / r.width * cv.width))), py = Math.min(cv.height - 1, Math.max(0, Math.floor((1 - (y - r.top) / r.height) * cv.height)));
 		if (gpu) {   /* read in the task that drew it, through a 2D canvas: a WebGPU buffer comes back only later */
 			dot = dot || document.createElement('canvas').getContext('2d', { willReadFrequently: true }); dot.canvas.width = dot.canvas.height = 1;
-			dot.drawImage(cv, px, cv.height - 1 - py, 1, 1, 0, 0, 1, 1); d = dot.getImageData(0, 0, 1, 1).data;
+			try { dot.drawImage(cv, px, cv.height - 1 - py, 1, 1, 0, 0, 1, 1); d = dot.getImageData(0, 0, 1, 1); } catch (e) { d = null; }
+			if (!d) { ungpu(); return null; }   /* Chrome 159 on some Android phones gives null here, 01.01.2027 */
+			d = d.data;
 			return [d[0] / 255, d[1] / 255, d[2] / 255];
 		}
 		gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
