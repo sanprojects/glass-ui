@@ -154,6 +154,9 @@
 	   the poster / CSS ground stays until they are there (the style observer calls sync again), and a page that never sets them gets the stock palette once it has loaded */
 	function haveColours() { return getComputedStyle(scene).getPropertyValue('--sc1').trim() !== '' || document.readyState === 'complete'; }
 	var reduce = matchMedia('(prefers-reduced-motion: reduce)');
+	/* data-still="(pointer: coarse)" on the scene: where this media query is true the background is the poster or the plain ground, nothing is drawn. Every frame of a moving
+	   background is blurred again under all the glass, and a weak phone answers a press only after the frames it has in hand (up to 7 s, 01.01.2027) */
+	var still = matchMedia(scene.getAttribute('data-still') || 'not all');
 	/* the colour [r, g, b] 0..1 at a point of the window (glass-tint.js: the browser's bars take it); null when the waves are not drawn */
 	function pixel(x, y) {
 		if (!cv || !cv.parentNode || (gl && gl.isContextLost()) || !draw()) return null;
@@ -170,10 +173,10 @@
 		gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
 		return [d[0] / 255, d[1] / 255, d[2] / 255];
 	}
-	scene.__waves = { pixel: pixel, kind: function () { return live ? (gpu ? 'gpu' : 'gl') : ''; } };
+	scene.__waves = { pixel: pixel, kind: function () { return still.matches ? 'still' : live ? (gpu ? 'gpu' : 'gl') : ''; } };
 	function start() {
 		if (!haveColours()) return;
-		if (reduce.matches) return;   /* PERF: CSS poster, no WebGL */
+		if (reduce.matches || still.matches) return;   /* PERF: CSS poster, no WebGL */
 		if (soft || pend || (!live && !build()) || !live) return;   /* still being built: sync() comes again when it is */
 		if (!cv.parentNode) scene.appendChild(cv);
 		scene.classList.add('is-waves');
@@ -189,7 +192,7 @@
 	}
 	function sync() { cols = null; if (cv) later(); scene.getAttribute('data-scene') === 'waves' ? start() : stop(); }   /* also on the style: a picked colour sets --sc0..4 there, and a still scene must repaint */
 
-	if (reduce.addEventListener) reduce.addEventListener('change', function () { stop(); sync(); });
+	[reduce, still].forEach(function (q) { if (q.addEventListener) q.addEventListener('change', function () { stop(); sync(); }); });
 	new MutationObserver(sync).observe(scene, { attributes: true, attributeFilter: ['data-scene', 'style'] });
 	window.addEventListener('resize', function () { cols = null; draw(); });
 	sync();

@@ -104,3 +104,15 @@ test('waves: a WebGPU picture that cannot be read back is given up for WebGL, wi
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('waves: with data-still that matches nothing is drawn, and the ground stays', async () => {
+  const page = await open('', [], `(() => { const P = WebGL2RenderingContext.prototype, name = P.getParameter; P.getParameter = function (n) { return n === 0x9246 ? 'Test GPU' : name.call(this, n); }; })()`);
+  await page.evaluate(() => { const s = document.createElement('div'); s.className = 'scene'; s.id = 'scene'; s.dataset.scene = 'waves'; s.dataset.still = '(max-width: 500px)'; s.style.cssText = '--sc0: #001a27; --sc1: #2b7797'; document.body.append(s); });
+  await page.setViewportSize({ width: 400, height: 700 });
+  await page.addScriptTag(at('glass-waves.js'));
+  await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => { const w = document.querySelector('.scene').__waves; return [w.kind(), w.pixel(5, 5), document.querySelectorAll('canvas').length]; }), ['still', null, 0]);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.waitForFunction(() => document.querySelector('.scene').__waves.kind() === 'gl');
+  await page.close();
+});
