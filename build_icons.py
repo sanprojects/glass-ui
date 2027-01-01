@@ -71,6 +71,7 @@ def build(names):
 if __name__ == '__main__':
     names = sorted(os.path.basename(f)[:-4] for f in glob.glob(LUCIDE + '/*.svg')) if '--all' in sys.argv else used()
     css, missing = build(names)
+    css += open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons', 'fill.css')).read()   # the kit's own solid glyphs (-fill)
     open(ROOT + '/pub/glass-icons.css', 'w').write(css)
     print(len(names) - len(missing), 'icons,', len(css), 'bytes')
     if missing: print('MISSING in Lucide:', ', '.join(missing))

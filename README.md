@@ -125,7 +125,7 @@ An optional settings panel (`glass-appearance.css` / `.js`) that the demo uses t
 Also in the demo, without screenshots here:
 
 - **[Type](https://sanprojects.github.io/glass-ui/#type)**: styles for `h1`…`small` and `g-prose`, with a font and language switcher.
-- **Empty state**: `<div class="g-empty" data-icon="search"><h4>Title</h4><p>Hint</p></div>`, a centred icon with a title and a hint, for a search with no results.
+- **Empty state**: `<div class="g-empty" data-icon="inbox-fill"><h4>Title</h4><p>Hint</p></div>`, a centred glyph with a title and a hint in one quiet colour, for a search with no results or an error page. What to do next goes last, in `<div class="g-empty__bar">` (buttons, or a form with a field). Alone on a page, in `<div class="g-shell g-shell--tools" data-bare><section>…`, it stands on the background without a panel, and on a phone its bar is at the bottom. Glyphs made for it: `compass-fill`, `hand-fill`, `triangle-alert-fill`, `clock-fill`, `wifi-off-fill`, `inbox-fill`, `lock-fill`.
 - **Message**: `<div class="g-alert" data-icon="triangle-alert" data-tone="warning" role="status">Text with <b>emphasis</b>.</div>`, an icon and a text inside the page; `data-tone` is `warning`, `danger` or `success`, no tone is neutral.
 - **[Tokens](https://sanprojects.github.io/glass-ui/#tokens)**: `--g-accent`, `--g-fill`, `--g-blur`, `--g-radius-*` and more; override on `:root` or any container to retheme a region.
 

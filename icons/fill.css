@@ -1,0 +1,24 @@
+/* Solid glyphs of the kit's own (not Lucide), for the empty states and the error pages (.g-empty) */
+:root {
+  --g-i-compass-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='%23fff'/%3E%3Cg stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M16.4 7.6l-2.5 6.3-6.3 2.5 2.5-6.3z' fill='%23000' stroke-width='.6'/%3E%3C/g%3E%3C/mask%3E%3Cg mask='url(%23m)'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3C/g%3E%3C/svg%3E");
+  --g-i-hand-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.4 11h11.5v5.2c0 3.6-2.1 6.1-5.7 6.1-3.7 0-5.8-2.6-5.8-5.9z'/%3E%3Cg stroke='%23000' stroke-linecap='round' stroke-linejoin='round' fill='none' stroke-width='2.35'%3E%3Cpath d='M6.6 6.6V13M9.6 3.9V13M12.7 2.9V13M15.7 4.5V13M15.6 18.6c1.7-1.6 2.6-3.6 3.6-6.3'/%3E%3C/g%3E%3C/svg%3E");
+  --g-i-triangle-alert-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='%23fff'/%3E%3Cg stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M12 9v4.6M12 17.2v.01' stroke-width='2'/%3E%3C/g%3E%3C/mask%3E%3Cg mask='url(%23m)'%3E%3Cpath d='M10.1 3.6a2.2 2.2 0 0 1 3.8 0l8 14a2.2 2.2 0 0 1-1.9 3.3H4a2.2 2.2 0 0 1-1.9-3.3z'/%3E%3C/g%3E%3C/svg%3E");
+  --g-i-clock-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='%23fff'/%3E%3Cg stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M12 6.5V12l3.6 2.2'/%3E%3C/g%3E%3C/mask%3E%3Cg mask='url(%23m)'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3C/g%3E%3C/svg%3E");
+  --g-i-wifi-off-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg stroke='%23000' stroke-linecap='round' stroke-linejoin='round' fill='none' stroke-width='2.3'%3E%3Cpath d='M2.6 9.2a13.6 13.6 0 0 1 4.2-2.7M11 5.3a13.6 13.6 0 0 1 10.4 3.9M6 13a8.6 8.6 0 0 1 3.9-2.2M15.2 11.3A8.6 8.6 0 0 1 18 13M9.4 16.6a3.9 3.9 0 0 1 5.2 0M12 20v.01M4 3l16 17.6'/%3E%3C/g%3E%3C/svg%3E");
+  --g-i-inbox-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='%23fff'/%3E%3Cg stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M1 13h6.6l1.6 2.6h5.6l1.6-2.6H23'/%3E%3C/g%3E%3C/mask%3E%3Cg mask='url(%23m)'%3E%3Cpath d='M6.3 4h11.4a2 2 0 0 1 1.9 1.3L22 12.5V18a2.3 2.3 0 0 1-2.3 2.3H4.3A2.3 2.3 0 0 1 2 18v-5.5l2.4-7.2A2 2 0 0 1 6.3 4z'/%3E%3C/g%3E%3C/svg%3E");
+  --g-i-lock-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='%23fff'/%3E%3Cg stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M12 14.8v2.6'/%3E%3C/g%3E%3C/mask%3E%3Cg mask='url(%23m)'%3E%3Crect x='4.2' y='10' width='15.6' height='12' rx='3'/%3E%3Cpath d='M7.8 10.5V7.4a4.2 4.2 0 0 1 8.4 0v3.1' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' fill='none' stroke-width='2.3'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-icon="compass-fill"] { --g-is: var(--g-i-compass-fill); }
+[data-icon-end="compass-fill"] { --g-ie: var(--g-i-compass-fill); }
+[data-icon="hand-fill"] { --g-is: var(--g-i-hand-fill); }
+[data-icon-end="hand-fill"] { --g-ie: var(--g-i-hand-fill); }
+[data-icon="triangle-alert-fill"] { --g-is: var(--g-i-triangle-alert-fill); }
+[data-icon-end="triangle-alert-fill"] { --g-ie: var(--g-i-triangle-alert-fill); }
+[data-icon="clock-fill"] { --g-is: var(--g-i-clock-fill); }
+[data-icon-end="clock-fill"] { --g-ie: var(--g-i-clock-fill); }
+[data-icon="wifi-off-fill"] { --g-is: var(--g-i-wifi-off-fill); }
+[data-icon-end="wifi-off-fill"] { --g-ie: var(--g-i-wifi-off-fill); }
+[data-icon="inbox-fill"] { --g-is: var(--g-i-inbox-fill); }
+[data-icon-end="inbox-fill"] { --g-ie: var(--g-i-inbox-fill); }
+[data-icon="lock-fill"] { --g-is: var(--g-i-lock-fill); }
+[data-icon-end="lock-fill"] { --g-ie: var(--g-i-lock-fill); }

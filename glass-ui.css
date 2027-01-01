@@ -53,6 +53,8 @@
   --g-shadow: 0 0 0 0 transparent;   /* panels cast no shadow: the background is far behind them */
   --g-shadow-float: 0 24px 60px rgba(0,0,0,.28);
   --g-recess: inset 0 .5px 1px rgba(0,0,0,.3), inset 0 -.5px 0 rgba(255,255,255,.28);   /* sunken: dark edge on top, light edge below */
+  --g-edge: inset 0 0 0 .5px rgba(255,255,255,.28);   /* the hairline around a capsule: the track of tabs */
+  --g-thumb: rgba(255,255,255,.24); --g-thumb-edge: inset 0 0 0 .5px rgba(255,255,255,.45), 0 1px 4px rgba(0,0,0,.16);   /* the chosen tab: a piece of lighter glass in the track */
   --g-raised: inset 0 .5px 0 rgba(255,255,255,.55), inset 0 -.5px 0 rgba(0,0,0,.22); /* active control (checked, thumb track): light edge on top, darker below */
   /* Fields: focus lifts the glass (lighter fill, soft rim and glow) instead of a hard ring */
   --g-field-focus-bg: rgba(255,255,255,.08);
@@ -213,11 +215,18 @@
 :where(:is(.g-root,[role="listbox"]) small[data-muted]) { font-size: var(--g-fs-caption); line-height: 1.33; color: var(--g-text-3); }   /* caption */
 :where(:is(.g-root,[role="listbox"]) output) { font-size: var(--g-fs-footnote); font-variant-numeric: tabular-nums; color: var(--g-text-2); }
 .g-desc { max-width: 70ch; font-size: var(--g-fs-subhead); line-height: 1.33; color: var(--g-text-2); }   /* a short description under a heading: <p class="g-desc">, smaller than running text */
-/* Empty state, e.g. a search with no results (centred in the free space when its parent is a flex column): <div class="g-empty" data-icon="search"><h4>Title</h4><p>A hint on what to try.</p></div> */
-.g-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--g-gap-inner); padding: var(--g-pad); text-align: center; --g-icon-size: calc(var(--g-icon-lg) * 2); --g-icon-color: var(--g-text-3); }
+/* Empty state: a search with no results, an error page. One quiet colour: a glyph (the icons with -fill are made for it), a title, a hint; centred in the free space when its parent is a flex column:
+ *   <div class="g-empty" data-icon="inbox-fill"><h4>Title</h4><p>A hint on what to try.</p></div>
+ * What to do next goes last, in a bar: buttons, or a form with a field: <div class="g-empty__bar"><a href="/" data-variant="glass" data-size="lg">Home</a><button data-variant="primary" data-size="lg">Retry</button></div>
+ * Alone on the page it needs no panel: <div class="g-shell g-shell--tools" data-bare><section><div class="g-empty">…</div></section></div>; on a phone its bar is then at the bottom, under the thumb. */
+.g-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--g-gap-inner); padding: var(--g-pad); text-align: center; color: var(--g-text-3); --g-icon-size: calc(var(--g-icon-lg) * 2); --g-icon-color: var(--g-text-3); }
 .g-empty[hidden] { display: none; }   /* shown by the script only when there is nothing: display: flex above must not beat hidden */
-.g-empty > :is(h1, h2, h3, h4, h5, h6) { font-size: var(--g-fs-title3); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--g-text); }
-.g-empty > p { max-width: 40ch; font-size: var(--g-fs-subhead); line-height: 1.33; }
+.g-empty > :is(h1, h2, h3, h4, h5, h6) { padding-top: var(--g-gap-inner); font-size: var(--g-fs-title3); line-height: 1.25; font-weight: 400; letter-spacing: 0; text-transform: none; color: inherit; }
+.g-empty > p { max-width: 36ch; font-size: var(--g-fs-subhead); line-height: 1.33; color: inherit; text-wrap: balance; }
+.g-empty__bar { display: flex; align-items: center; justify-content: center; gap: var(--g-gap); width: 100%; max-width: 360px; padding-top: var(--g-gap); box-sizing: border-box; --g-icon-size: var(--g-icon-md); --g-icon-color: currentColor; }
+.g-empty__bar > :is(a, button) { flex: none; }
+.g-empty__bar > input { flex: 1; min-width: 0; width: 0; height: var(--g-h-lg); border-radius: var(--g-radius-pill); font-size: var(--g-fs-body); }
+
 /* Message in the flow of a page: an icon and a text. Tone with data-tone="warning" | "danger" | "success"; no tone is neutral. <div class="g-alert" data-icon="triangle-alert" data-tone="warning" role="status">Text with <b>emphasis</b>.</div> */
 .g-alert { display: block; position: relative; padding: var(--g-gap-inner) var(--g-inset) var(--g-gap-inner) calc(var(--g-inset) + var(--g-icon-size) + var(--g-gap-inner)); border-radius: var(--g-radius-field); background: var(--g-fill); color: var(--g-text-2); font-size: var(--g-fs-subhead); line-height: 1.33; text-align: start; --g-icon-size: var(--g-icon-md); --g-icon-color: var(--g-text-2); }
 .g-alert:not([data-icon]) { padding-left: var(--g-inset); }   /* no icon, no gutter for it */
@@ -366,12 +375,12 @@
    labels. The container owns every space: the label-to-control gap is the field's own, the rest is the grid's. A field without a hint lets its control take
    the hint row too, so the line is as tall as its tallest field and the next line is one gap below. Anything else in a form (heading, button, note) is a row of its own;
    checkboxes and radios are cells like fields. The same layout is any container that holds fields (a tool panel, a card, a details body) and any [data-grid]. */
-:is(.g-root,[role="listbox"]) :is(form:not(.g-shell), fieldset, :not(table, thead, tbody, tfoot, tr, td, th, ul, ol, a, span, b, i, em, strong, small, code, label, button, p):has(> .g-field):not(details, dialog:not([open]))) { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, var(--g-grid-min, 200px)), calc((100% - (var(--g-cols, 12) - 1) * var(--g-gap)) / var(--g-cols, 12))), 1fr)); align-items: start; align-content: start; gap: var(--g-gap); min-width: 0; }
+:is(.g-root,[role="listbox"]) :is(form:not(.g-shell, .g-empty__bar), fieldset, :not(table, thead, tbody, tfoot, tr, td, th, ul, ol, a, span, b, i, em, strong, small, code, label, button, p):has(> .g-field):not(details, dialog:not([open]))) { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, var(--g-grid-min, 200px)), calc((100% - (var(--g-cols, 12) - 1) * var(--g-gap)) / var(--g-cols, 12))), 1fr)); align-items: start; align-content: start; gap: var(--g-gap); min-width: 0; }
 /* What is not a field takes a row of its own: in a form or a fieldset, and next to a field (after one, or before one) in any container of fields.
    Told by the siblings, not by a :has() on the parent: "every child of an element that has a .g-field child" made every change of the page (a
    number written in a cell) restyle the whole page - sanstv.ru/admin/online, a table of 14000 rows: three restyles of the page per refresh
    instead of one, ~0.8 s each, and the old rule was half of each. A field and a checkbox stay cells. */
-:where(:is(.g-root,[role="listbox"]) :is(form:not(.g-shell), fieldset)) > *,
+:where(:is(.g-root,[role="listbox"]) :is(form:not(.g-shell, .g-empty__bar), fieldset)) > *,
 :where(:is(.g-root,[role="listbox"]) .g-field) ~ :where(:not(td, th, tr, li, dt, dd, option, a, span, b, i, em, strong, code, e, data, abbr)),
 :where(:is(.g-root,[role="listbox"]) :not(td, th, tr, li, dt, dd, option, a, span, b, i, em, strong, code, e, data, abbr):has(~ .g-field)) { grid-column: 1 / -1; }   /* by its tag first: a cell, a row, a link or a word is never a row of a form, and its siblings are not looked through */
 :where(:is(.g-root,[role="listbox"]) :is(.g-field, label:has(> input:is([type="checkbox"], [type="radio"])))) { grid-column: auto; }
@@ -791,9 +800,9 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 
 /* ---------- Tabs / segmented control: role="tablist" > role="tab", panels with role="tabpanel" ----------
  * Underline style: data-variant="underline" on the tablist. Selected tab: aria-selected="true". */
-:where(:is(.g-root,[role="listbox"]) [role="tablist"]) { display: flex; width: 100%; gap: 4px; padding: 4px; border-radius: var(--g-radius-pill); max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-shrink: 0;   /* a tablist that scrolls is a flex item with min-height 0: in a column it would shrink to its padding and cut its tabs */
-  background: var(--g-fill-recessed); box-shadow: var(--g-recess); }
-:where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"])) { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--g-gap-inner); height: calc(var(--g-h-md) - 8px); padding: 0 var(--g-inset); border: 0; border-radius: var(--g-radius-pill); background: transparent; color: var(--g-text-2); font: 600 12px/1 var(--g-font); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; white-space: nowrap; flex-shrink: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; transition: background var(--g-dur), color var(--g-dur), box-shadow var(--g-dur); }   /* the tablist scrolls, a tab keeps its width; one longer than the list is cut */
+:where(:is(.g-root,[role="listbox"]) [role="tablist"]) { display: flex; width: fit-content; padding: 4px; border-radius: var(--g-radius-pill); max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-shrink: 0;   /* a tablist that scrolls is a flex item with min-height 0: in a column it would shrink to its padding and cut its tabs */
+  background: var(--g-fill-recessed); box-shadow: var(--g-edge); }
+:where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"])) { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--g-gap-inner); height: calc(var(--g-h-md) - 8px); padding: 0 var(--g-inset); border: 0; border-radius: var(--g-radius-pill); background: transparent; color: var(--g-text-3); font: 500 var(--g-fs-subhead)/1 var(--g-font); cursor: pointer; white-space: nowrap; flex-shrink: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; transition: background var(--g-dur), color var(--g-dur), box-shadow var(--g-dur); }   /* the tablist scrolls, a tab keeps its width; one longer than the list is cut */
 @media (hover: hover) { :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"]):hover) { color: var(--g-text); } }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"])[data-g-hover]) { color: var(--g-text); }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"]), :is(.g-root,[role="listbox"]) nav a) { --g-icon-size: var(--g-icon-sm); }
@@ -802,7 +811,8 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 :where(:is(.g-root,[role="listbox"]) [role="tablist"][data-g-edge]) { --g-edge-a: 0; --g-edge-b: 0; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--g-edge-a), #000 calc(100% - var(--g-edge-b)), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 var(--g-edge-a), #000 calc(100% - var(--g-edge-b)), transparent 100%); }   /* a tablist with more tabs out of sight fades at that edge */
 :where(:is(.g-root,[role="listbox"]) [role="tablist"][data-g-edge="start"], :is(.g-root,[role="listbox"]) [role="tablist"][data-g-edge="both"]) { --g-edge-a: 28px; }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"][data-g-edge="end"], :is(.g-root,[role="listbox"]) [role="tablist"][data-g-edge="both"]) { --g-edge-b: 28px; }
-:where(:is(.g-root,[role="listbox"]) [role="tablist"][data-fit]) { display: inline-flex; width: auto; }   /* data-fit: the strip is only as wide as its tabs (the default is the full width of its container, the tabs pressed to the start) */
+:where(:is(.g-root,[role="listbox"]) [role="tablist"][data-fit]) { display: inline-flex; width: auto; }   /* data-fit: the strip stands in a line with its neighbours */
+:where(:is(.g-root,[role="listbox"]) :is(main, section, article) > [role="tablist"]) { margin-inline: auto; }   /* the tabs of a page or a card stand in its middle; in a field they start where its label does */
 :where(:is(.g-root,[role="listbox"]) [role="tablist"][data-block]) { display: flex; width: 100%; }   /* data-block: the tabs share the full width, each one the same share */
 :where(:is(.g-root,[role="listbox"]) [role="tablist"][data-block] > :is(button, [role="tab"])) { flex: 1 1 0; }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"][data-variant="underline"]) { display: flex; width: 100%; background: none; box-shadow: none; padding: 0; gap: var(--g-gap); border-radius: 0; border-bottom: 1px solid var(--g-line); }
@@ -1244,8 +1254,9 @@ button:is([data-hint], :where(.g-field[title]:not([data-no-hint], [data-no-hint]
 .g-pager__btn { display: grid; place-items: center; min-width: var(--g-h-sm); height: var(--g-h-sm); padding: 0 8px; border: 0; border-radius: var(--g-radius-pill); background: none; color: var(--g-text-2); font: 500 var(--g-fs-footnote)/1 var(--g-font); font-variant-numeric: tabular-nums; cursor: pointer; transition: background var(--g-dur), color var(--g-dur); }
 @media (hover: hover) { .g-pager__btn:hover { background: var(--g-fill-strong); color: var(--g-text); } }
 .g-pager__btn[data-g-hover] { background: var(--g-fill-strong); color: var(--g-text); }
-/* Selected state of tab, chip and page button: one white pill */
-[role="tablist"] > [aria-selected="true"]:not([data-variant="underline"] > *), [role="tablist"]:not([data-variant="underline"], :has([aria-selected="true"])) > :where(button, [role="tab"]):first-child, .g-pager__btn[aria-current="page"] { background: rgba(255,255,255,.92); color: var(--g-text-inverse); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+/* Selected state of a tab: a piece of lighter glass. Of a page button: a white pill */
+[role="tablist"] > [aria-selected="true"]:not([data-variant="underline"] > *), [role="tablist"]:not([data-variant="underline"], :has([aria-selected="true"])) > :where(button, [role="tab"]):first-child { background: var(--g-thumb); color: var(--g-text); box-shadow: var(--g-thumb-edge); }
+.g-pager__btn[aria-current="page"] { background: rgba(255,255,255,.92); color: var(--g-text-inverse); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
 /* Tab indicator: ONE pill (or underline) slides from the old tab to the new one. The chosen tab is its anchor (--g-dur-md). Without anchor positioning the chosen tab keeps its own fill. */
 @supports (anchor-name: --g-tab) {
   [role="tablist"] { position: relative; isolation: isolate; anchor-scope: --g-tab; }
@@ -1257,10 +1268,10 @@ button:is([data-hint], :where(.g-field[title]:not([data-no-hint], [data-no-hint]
   [role="tablist"] > [data-g-tipping] { anchor-name: --g-tip; }
   [role="tablist"] > [aria-selected="true"][data-g-tipping], [role="tablist"]:not(:has([aria-selected="true"])) > :where(button, [role="tab"]):first-child[data-g-tipping] { anchor-name: --g-tab, --g-tip; }
   [role="tablist"]::after { content: ""; position: absolute; z-index: -1; pointer-events: none; position-anchor: --g-tab; left: anchor(left); right: anchor(right); top: anchor(top); bottom: anchor(bottom);
-    border-radius: var(--g-radius-pill); background: rgba(255,255,255,.92); box-shadow: 0 1px 3px rgba(0,0,0,.14); transition: left var(--g-dur-md) var(--g-ease), right var(--g-dur-md) var(--g-ease); }
+    border-radius: var(--g-radius-pill); background: var(--g-thumb); box-shadow: var(--g-thumb-edge); transition: left var(--g-dur-md) var(--g-ease), right var(--g-dur-md) var(--g-ease); }
   [role="tablist"][data-variant="underline"]::after { top: calc(anchor(bottom) - 2px); bottom: auto; height: 2px; border-radius: 0; background: var(--g-ink); box-shadow: none; }
   [role="tablist"][data-g-follow]::after { left: var(--g-pl); right: auto; width: var(--g-pw); transition: none; }   /* a scroll drives the pill (glass-ui.js trackOf) */
-  [role="tablist"][data-g-follow][data-g-follow] > * { color: color-mix(in srgb, var(--g-text-inverse) calc(var(--g-t, 0) * 100%), var(--g-text-2)); transition: none; }   /* the letters go from the resting colour to the chosen one by the share of the scroll */
+  [role="tablist"][data-g-follow][data-g-follow] > * { color: color-mix(in srgb, var(--g-text) calc(var(--g-t, 0) * 100%), var(--g-text-3)); transition: none; }   /* the letters go from the resting colour to the chosen one by the share of the scroll */
   [role="tablist"][data-g-follow][data-g-follow][data-variant="underline"] > * { color: color-mix(in srgb, var(--g-text) calc(var(--g-t, 0) * 100%), var(--g-text-2)); }
 }
 @media (prefers-reduced-motion: reduce) { [role="tablist"]::after { transition-duration: .001ms; } }
@@ -1448,6 +1459,14 @@ button:is([data-hint], :where(.g-field[title]:not([data-no-hint], [data-no-hint]
 
 /* the gap between the panel's children is the panel's gap: a child that brings its own margin (a site-level class) would add to it */
 .g-shell > aside > * { margin: 0; }
+/* data-bare: no panel, what is inside stands on the background: an error page (.g-empty) */
+.g-shell[data-bare] { min-height: 0; overflow: visible; background: none; box-shadow: none; backdrop-filter: none; }
+.g-shell[data-bare] > :is(main, section) { background: none; overflow: visible; }
+.g-shell[data-bare]::before, .g-shell[data-bare]::after { display: none; }
+@media (max-width: 700px) {
+  .g-shell[data-bare] > :is(main, section) > .g-empty:has(> .g-empty__bar) { position: relative; padding-bottom: calc(var(--g-h-lg) + 2 * var(--g-pad)); }
+  .g-shell[data-bare] > :is(main, section) > .g-empty > .g-empty__bar { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); }
+}
 
 /* a note right of an input, before its end controls (the clear cross, an icon): the note follows them, and the input makes room for it */
 .g-input-wrap:has(> .g-input-note) { position: relative; --g-note-right: var(--g-inset); }

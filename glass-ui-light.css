@@ -15,6 +15,7 @@
   --g-rim: inset -.5px .5px .5px rgba(255,255,255,.95), inset 0 .5px 6px rgba(255,255,255,.5);
   --g-shadow: 0 1px 2px rgba(16,42,67,.05), 0 8px 24px rgba(16,42,67,.07); --g-shadow-float: 0 24px 60px rgba(0,0,0,.16);
   --g-recess: inset 0 .5px 1px rgba(0,0,0,.18), inset 0 -.5px 0 rgba(255,255,255,.75);
+  --g-edge: inset 0 0 0 .5px rgba(0,0,0,.22); --g-thumb: rgba(255,255,255,.72); --g-thumb-edge: inset 0 0 0 .5px rgba(0,0,0,.24), 0 1px 4px rgba(0,0,0,.08);
   --g-raised: inset 0 .5px 0 rgba(255,255,255,.95), inset 0 -.5px 0 rgba(0,0,0,.12);
   --g-field-focus-bg: rgba(255,255,255,.7);
   --g-field-focus: inset 0 1px 1px rgba(0,0,0,.08), inset 0 0 0 1px rgba(255,255,255,.9);
