@@ -223,7 +223,7 @@
 .g-empty[hidden] { display: none; }   /* shown by the script only when there is nothing: display: flex above must not beat hidden */
 .g-empty > :is(h1, h2, h3, h4, h5, h6) { padding-top: var(--g-gap-inner); font-size: var(--g-fs-title3); line-height: 1.25; font-weight: 400; letter-spacing: 0; text-transform: none; color: inherit; }
 .g-empty > p { max-width: 36ch; font-size: var(--g-fs-subhead); line-height: 1.33; color: inherit; text-wrap: balance; }
-.g-empty__bar { display: flex; align-items: center; justify-content: center; gap: var(--g-gap); width: 100%; max-width: 360px; padding-top: var(--g-gap); box-sizing: border-box; --g-icon-size: var(--g-icon-md); --g-icon-color: currentColor; }
+.g-empty__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--g-gap); width: 100%; max-width: 360px; padding-top: var(--g-gap); box-sizing: border-box; --g-icon-size: var(--g-icon-md); --g-icon-color: currentColor; }
 .g-empty__bar > :is(a, button) { flex: none; }
 .g-empty__bar > input { flex: 1; min-width: 0; width: 0; height: var(--g-h-lg); border-radius: var(--g-radius-pill); font-size: var(--g-fs-body); }
 
