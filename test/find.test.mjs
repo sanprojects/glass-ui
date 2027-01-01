@@ -71,3 +71,11 @@ test('mark: without the Highlight API the text stays plain and nothing throws', 
   assert.equal(await page.evaluate(() => Glass.mark(document.getElementById('t'), 'word')), 0);
   await page.close();
 });
+
+test('a cut table cell: one glass tip at the first entry and no native title; a cell with a whole article gets none', async () => {
+  const page = await open(`<div style="width:200px"><table><tr><td id="cut">${'a long name '.repeat(8)}</td></tr><tr><td id="text"><ol><li>${'an article '.repeat(60)}</li></ol></td></tr></table></div>`);
+  const tip = () => page.evaluate(() => { const t = document.querySelector('.g-tooltip:popover-open'); return [t && t.textContent.length, document.querySelectorAll('td[title]').length]; });
+  await page.hover('#cut'); assert.deepEqual(await tip(), ['a long name '.repeat(8).trim().length, 0]);
+  await page.hover('#text'); assert.deepEqual(await tip(), [null, 0]);
+  await page.close();
+});

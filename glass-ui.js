@@ -793,10 +793,14 @@
     setInterval(() => { if (!document.hidden) animate(el, name); }, ms);
   }
 
-  /* Long list labels and table cells end with an ellipsis (CSS); show the full text as a native tooltip only when it is cut */
-  on('mouseover', '.g-list > li > span, .g-list > li > a, td, [role="option"]', (e, l) => {
-    if (!l.title && l.scrollWidth > l.clientWidth) { l.setAttribute('data-no-hint', ''); l.title = l.textContent; }   /* a cut label is no "?" field: the tip alone */
-  });
+  /* Long list labels and table cells end with an ellipsis (CSS); show the full text as a tooltip only when it is cut. In the capture phase: the glass tooltip takes the title over in the same event,
+     or the browser's own tip would come up next to it. A cell that holds a whole article is no label: its text is not put into a tip */
+  document.addEventListener('mouseover', e => {
+    const l = e.target.closest && e.target.closest('.g-list > li > span, .g-list > li > a, td, [role="option"]');
+    if (!l || l.title || l.hasAttribute('data-g-tip') || l.scrollWidth <= l.clientWidth) return;
+    const text = l.textContent.trim(); if (!text || text.length > 300) return;
+    l.setAttribute('data-no-hint', ''); l.title = text;   /* a cut label is no "?" field: the tip alone */
+  }, true);
 
   /* initX(el) only prepares the markup / ARIA once (no listeners); the behaviour is delegated on `document` (see on) and reads its state from the DOM or from mem(). */
   /* Hidden from the eye, found by the browser's search in the page (Ctrl+F) and by a link to a text: the browser opens what it finds (beforematch, below). Without hidden="until-found" it is plain hidden */
