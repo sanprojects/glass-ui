@@ -21,7 +21,7 @@ const tabs = (n, o = {}) => p.evaluate(([n, o]) => {
 }, [n, o]).then(() => p.waitForTimeout(150));
 const state = () => p.evaluate(() => { const l = document.getElementById('l'), t = document.querySelector('.g-tabtrack'), a = [...l.children];
   return { on: a.findIndex(x => x.getAttribute('aria-selected') === 'true'), log, follow: l.hasAttribute('data-g-follow'), page: t && t.scrollLeft / t.clientWidth, snap: t && t.style.scrollSnapType, left: l.scrollLeft, y: scrollY }; });
-const wheel = async ds => { await p.mouse.move(40, 82); for (const d of ds) { await p.mouse.wheel(d, 0); await p.waitForTimeout(16); } };
+const wheel = async ds => { await p.mouse.move(40, 82); const sent = []; for (const d of ds) { sent.push(p.mouse.wheel(d, 0)); await new Promise(r => setTimeout(r, 14)); } await Promise.all(sent); };   // not one by one: a trackpad does not wait for the page
 const finger = async (dx, dy, lift = true) => {
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x == null ? [] : [{ x, y }] });
   const x0 = dx < 0 ? 120 : 20; await touch('touchStart', x0, 82);
@@ -51,6 +51,11 @@ for (const panels of [false, true]) {
     await finger(100, 0); await p.waitForTimeout(700); assert.equal((await state()).on, 0);
   });
 }
+test('a page busy with the chosen tab gets the coasting late and in one piece: still one tab', async () => {
+  await tabs(5); await p.evaluate(() => document.getElementById('l').addEventListener('click', () => { const t = performance.now(); while (performance.now() - t < 150); }));
+  await wheel(coast);
+  await p.waitForTimeout(700); const s = await state(); assert.equal(s.on, 1); assert.deepEqual(s.log, [1]);
+});
 test('up and down over the tabs is the page\'s', async () => {
   await tabs(3); await finger(-10, -70); await p.waitForTimeout(400); let s = await state(); assert.equal(s.on, 0); assert.ok(s.y > 20, String(s.y));
 });

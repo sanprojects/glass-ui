@@ -559,9 +559,9 @@
     list.addEventListener('wheel', e => {
       if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || !can()) return;
       e.preventDefault();   // the browser does not go back in its history
-      const d = e.deltaX * (e.deltaMode ? 40 : 1), a = Math.abs(d);
+      const d = e.deltaX * (e.deltaMode ? 40 : 1), gap = e.timeStamp - stamp, a = Math.abs(d) * 16 / Math.max(gap, 16);   // a: px a frame, as a busy page gets several events as one
       clearTimeout(idle); idle = setTimeout(end, 120);
-      if (e.timeStamp - stamp > 120) { end(); spent = false; last = 0; } stamp = e.timeStamp;   // the event's own time: a page busy with the chosen tab hands the rest of the coasting over late
+      if (gap > 200) { end(); spent = false; last = 0; } stamp = e.timeStamp;   // the event's own time: a page busy with the chosen tab hands the rest of the coasting over late
       if (spent && a > last * 1.5 + 8) spent = false;   // the coasting of a swipe only slows down: a faster event is the next swipe
       last = a; if (spent) return;
       move(d); if (from >= 0 && Math.abs(x - from) >= 1) { spent = true; end(); }
