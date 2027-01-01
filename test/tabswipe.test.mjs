@@ -75,6 +75,14 @@ test('the pill does not twitch when the swipe lets it go, and the strip has no r
     assert.deepEqual([...new Set(all.map(x => x[3]))].length, 1, 'the strip stands still'); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.g-tabswipe')).overscrollBehaviorX), 'none');
   }
 });
+test('the pill keeps its shape when the page measures itself in the click (a theme switch does)', async () => {
+  for (const panels of [false, true]) for (const [on, dx] of [[1, 300], [1, -300], [0, 300]]) {
+    await tabs(3, { panels, on, list: 'data-block' }); await p.evaluate(() => { const l = document.getElementById('l'); l.addEventListener('click', () => getComputedStyle(l, '::after').width, true); l.addEventListener('g:tabchange', () => getComputedStyle(l, '::after').width);
+      const pills = window.pills = []; let n = 0; (function f() { const c = getComputedStyle(l, '::after'); pills.push([parseFloat(c.left), parseFloat(c.width)]); if (++n < 400) requestAnimationFrame(f); })(); });
+    await swipe(dx, { wait: 1000 }); assert.equal((await state()).on, on + Math.sign(dx)); const all = await p.evaluate(() => window.pills), w = all.map(x => x[1]), left = all.map(x => x[0] * Math.sign(dx));
+    assert.ok(Math.max(...w) - Math.min(...w) < 1, `width ${Math.min(...w)} to ${Math.max(...w)}`); assert.ok(left.every((x, i) => !i || x >= left[i - 1] - .1), 'never back');
+  }
+});
 test('another width chooses nothing', async () => {
   await tabs(4, { on: 2 }); await p.setViewportSize({ width: 300, height: 844 }); await p.waitForTimeout(400); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(400); const s = await state(); assert.equal(s.on, 2); assert.deepEqual(s.log, []);
   await swipe(250); assert.deepEqual((await state()).log, [3]);

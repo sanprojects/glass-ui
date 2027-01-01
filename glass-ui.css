@@ -1288,7 +1288,7 @@ button:is([data-hint], :where(.g-field[title]:not([data-no-hint], [data-no-hint]
   [role="tablist"]::after { content: ""; position: absolute; z-index: -1; pointer-events: none; position-anchor: --g-tab; left: anchor(left); right: anchor(right); top: anchor(top); bottom: anchor(bottom);
     border-radius: var(--g-radius-pill); background: var(--g-thumb); box-shadow: var(--g-thumb-edge); transition: left var(--g-dur-md) var(--g-ease), right var(--g-dur-md) var(--g-ease); }
   [role="tablist"][data-variant="underline"]::after { top: calc(anchor(bottom) - 2px); bottom: auto; height: 2px; border-radius: 0; background: var(--g-ink); box-shadow: none; }
-  [role="tablist"][data-g-follow]::after { left: var(--g-pl); right: auto; width: var(--g-pw); transition: none; }   /* a scroll drives the pill (glass-ui.js trackOf, swipeTabs) */
+  [role="tablist"][data-g-follow]::after { left: var(--g-pl); right: calc(100% - var(--g-pl) - var(--g-pw)); transition: none; }   /* a scroll drives the pill (glass-ui.js trackOf, swipeTabs) */
   [role="tablist"][data-g-follow][data-g-follow] > * { color: color-mix(in srgb, var(--g-text) calc(var(--g-t, 0) * 100%), var(--g-text-3)); transition: none; }   /* the letters go from the resting colour to the chosen one by the share of the scroll */
   [role="tablist"][data-g-follow][data-g-follow][data-variant="underline"] > * { color: color-mix(in srgb, var(--g-text) calc(var(--g-t, 0) * 100%), var(--g-text-2)); }
 }

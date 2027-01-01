@@ -546,10 +546,10 @@
     const open = () => tabsOf(list).filter(t => t.offsetWidth && !t.disabled && t.getAttribute('aria-disabled') !== 'true' && !t.hasAttribute('data-g-no-swipe'));
     const step = () => (mem(list, 'track') || box).clientWidth || 1;   // with panels the swipe is as long as theirs: they go under the fingers one to one
     const home = () => { const i = open().indexOf(chosen()), x = box.children.length > 1 ? Math.max(i, 0) * step() : 0; if (Math.abs(box.scrollLeft - x) > 1) box.scrollTo({ left: x, behavior: 'instant' }); };
-    const release = () => {
+    const release = keep => {
       clearTimeout(timer); user = on = false; const track = mem(list, 'track');
       if (track && mem(track, 'held')) { mem(track, 'held', false); track.style.removeProperty('scroll-snap-type'); }
-      pillFree(list);
+      if (!keep) pillFree(list);
     };
     const fit = () => {   // as many stops as there are tabs to stop at
       const t = chosen(); if (!t && known && known.isConnected) return;   // a refresh has taken the mark off for a moment
@@ -562,9 +562,9 @@
     };
     const settle = () => {
       if (!on) return;
-      const t = open()[Math.round(box.scrollLeft / step())]; release();
+      const t = open()[Math.round(box.scrollLeft / step())]; release(true);
       if (t && t !== chosen()) t.click();
-      fit();
+      pillFree(list); fit();   // after the click: let go before it, the pill would set off for the tab before, and a page that measures itself in the click would show that
     };
     box.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) user = true; }, { passive: true });
     box.addEventListener('touchstart', () => { user = touching = true; }, { passive: true });
