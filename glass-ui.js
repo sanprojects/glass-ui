@@ -535,7 +535,7 @@
      With panels their scroll box goes along. Tabs wider than their box scroll themselves, natively. Not on a tab with data-g-no-swipe (a button that adds one), and not past it; on the tablist it turns this off. */
   const SWIPE = 120;   // px of the gesture from one tab to the next
   function swipeTabs(list) {
-    let from = -1, x = 0, idle = 0, spent = false, last = 0, stamp = 0, touch = null;
+    let from = -1, x = 0, idle = 0, spent = false, last = 0, stamp = 0, turned = 0, touch = null;
     const can = () => !list.hasAttribute('data-g-no-swipe') && list.scrollWidth <= list.clientWidth + 1, open = t => t && t.offsetWidth && !t.disabled && t.getAttribute('aria-disabled') !== 'true' && !t.hasAttribute('data-g-no-swipe');
     const move = d => {
       const tabs = tabsOf(list), track = mem(list, 'track');
@@ -561,10 +561,10 @@
       e.preventDefault();   // the browser does not go back in its history
       const d = e.deltaX * (e.deltaMode ? 40 : 1), gap = e.timeStamp - stamp, a = Math.abs(d) * 16 / Math.max(gap, 16);   // a: px a frame, as a busy page gets several events as one
       clearTimeout(idle); idle = setTimeout(end, 120);
-      if (gap > 200) { end(); spent = false; last = 0; } stamp = e.timeStamp;   // the event's own time: a page busy with the chosen tab hands the rest of the coasting over late
+      if (gap > 200) { end(); if (e.timeStamp - turned > 600) { spent = false; last = 0; } } stamp = e.timeStamp;   // the event's own time: a page busy with the chosen tab hands the rest of the coasting over late
       if (spent && a > last * 1.5 + 8) spent = false;   // the coasting of a swipe only slows down: a faster event is the next swipe
       last = a; if (spent) return;
-      move(d); if (from >= 0 && Math.abs(x - from) >= 1) { spent = true; end(); }
+      move(d); if (from >= 0 && Math.abs(x - from) >= 1) { spent = true; end(); turned = performance.now(); }
     }, { passive: false });
     list.addEventListener('touchstart', e => { end(); touch = e.touches.length === 1 && can() ? { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false } : null; }, { passive: true });
     list.addEventListener('touchmove', e => {   // CSS gives the sideways axis to this handler (touch-action)
