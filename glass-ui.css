@@ -803,6 +803,7 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 :where(:is(.g-root,[role="listbox"]) [role="tablist"]) { display: flex; width: fit-content; padding: 4px; border-radius: var(--g-radius-pill); max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-shrink: 0;   /* a tablist that scrolls is a flex item with min-height 0: in a column it would shrink to its padding and cut its tabs */
   background: var(--g-fill-recessed); box-shadow: var(--g-edge); }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"])) { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--g-gap-inner); height: calc(var(--g-h-md) - 8px); padding: 0 var(--g-inset); border: 0; border-radius: var(--g-radius-pill); background: transparent; color: var(--g-text-3); font: 500 var(--g-fs-subhead)/1 var(--g-font); cursor: pointer; white-space: nowrap; flex-shrink: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; transition: background var(--g-dur), color var(--g-dur), box-shadow var(--g-dur); }   /* the tablist scrolls, a tab keeps its width; one longer than the list is cut */
+:where(:is(.g-root,[role="listbox"]) [role="tablist"]:not([data-g-edge], [data-g-no-swipe])) { touch-action: pan-y pinch-zoom; }   /* tabs that fit: a sideways swipe over them turns them (glass-ui.js swipeTabs); wider ones scroll natively */
 @media (hover: hover) { :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"]):hover) { color: var(--g-text); } }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"])[data-g-hover]) { color: var(--g-text); }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"]), :is(.g-root,[role="listbox"]) nav a) { --g-icon-size: var(--g-icon-sm); }
@@ -1270,7 +1271,8 @@ button:is([data-hint], :where(.g-field[title]:not([data-no-hint], [data-no-hint]
   [role="tablist"]::after { content: ""; position: absolute; z-index: -1; pointer-events: none; position-anchor: --g-tab; left: anchor(left); right: anchor(right); top: anchor(top); bottom: anchor(bottom);
     border-radius: var(--g-radius-pill); background: var(--g-thumb); box-shadow: var(--g-thumb-edge); transition: left var(--g-dur-md) var(--g-ease), right var(--g-dur-md) var(--g-ease); }
   [role="tablist"][data-variant="underline"]::after { top: calc(anchor(bottom) - 2px); bottom: auto; height: 2px; border-radius: 0; background: var(--g-ink); box-shadow: none; }
-  [role="tablist"][data-g-follow]::after { left: var(--g-pl); right: auto; width: var(--g-pw); transition: none; }   /* a scroll drives the pill (glass-ui.js trackOf) */
+  [role="tablist"][data-g-follow]::after { left: var(--g-pl); right: auto; width: var(--g-pw); transition: none; }   /* a scroll drives the pill (glass-ui.js trackOf, swipeTabs) */
+  [role="tablist"][data-g-follow="end"]::after { transition: left var(--g-dur) var(--g-ease), width var(--g-dur) var(--g-ease); }   /* the finger has let go: the rest of the way */
   [role="tablist"][data-g-follow][data-g-follow] > * { color: color-mix(in srgb, var(--g-text) calc(var(--g-t, 0) * 100%), var(--g-text-3)); transition: none; }   /* the letters go from the resting colour to the chosen one by the share of the scroll */
   [role="tablist"][data-g-follow][data-g-follow][data-variant="underline"] > * { color: color-mix(in srgb, var(--g-text) calc(var(--g-t, 0) * 100%), var(--g-text-2)); }
 }

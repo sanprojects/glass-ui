@@ -520,7 +520,59 @@
       const x = list.scrollLeft + e.deltaY; if ((e.deltaY < 0 && list.scrollLeft <= 0) || (e.deltaY > 0 && list.scrollLeft >= max)) return;
       e.preventDefault(); list.scrollLeft = Math.min(Math.max(x, 0), max);
     }, { passive: false });
-    f();
+    f(); swipeTabs(list);
+  }
+  /* The pill of a tablist at the place x (1.4: between the tab 1 and the tab 2). data-g-follow: CSS takes --g-pl / --g-pw; --g-t is how much of the chosen tab each one is, its letters take that share of the chosen colour */
+  function pillAt(list, x) {
+    const tabs = tabsOf(list), i = Math.floor(x), f = x - i, a = tabs[i], b = tabs[Math.min(i + 1, tabs.length - 1)];
+    list.style.setProperty('--g-pl', a.offsetLeft + (b.offsetLeft - a.offsetLeft) * f + 'px');
+    list.style.setProperty('--g-pw', a.offsetWidth + (b.offsetWidth - a.offsetWidth) * f + 'px');
+    tabs.forEach((t, k) => t.style.setProperty('--g-t', Math.max(0, 1 - Math.abs(x - k)).toFixed(3)));
+    if (!list.hasAttribute('data-g-follow')) list.setAttribute('data-g-follow', '');
+  }
+  function pillFree(list) { list.removeAttribute('data-g-follow'); list.style.removeProperty('--g-pl'); list.style.removeProperty('--g-pw'); tabsOf(list).forEach(t => t.style.removeProperty('--g-t')); }
+  /* A sideways swipe over the tabs themselves, by two fingers on a trackpad or by one on a touch screen: the pill goes with it, one tab at most, as a page of the panels does, and the tab it stops at is clicked.
+     With panels their scroll box goes along. Tabs wider than their box scroll themselves, natively. Not on a tab with data-g-no-swipe (a button that adds one), and not past it; on the tablist it turns this off. */
+  const SWIPE = 120;   // px of the gesture from one tab to the next
+  function swipeTabs(list) {
+    let from = -1, x = 0, idle = 0, spent = false, last = 0, stamp = 0, touch = null;
+    const can = () => !list.hasAttribute('data-g-no-swipe') && list.scrollWidth <= list.clientWidth + 1, open = t => t && t.offsetWidth && !t.disabled && t.getAttribute('aria-disabled') !== 'true' && !t.hasAttribute('data-g-no-swipe');
+    const move = d => {
+      const tabs = tabsOf(list), track = mem(list, 'track');
+      if (from < 0) { from = x = tabs.findIndex(t => t.getAttribute('aria-selected') === 'true'); if (from < 0) return; clearTimeout(mem(list, 'freeT')); if (track) { mem(track, 'held', true); mem(track, 'auto', false); track.style.scrollSnapType = 'none'; } }
+      x = Math.min(Math.max(x + d / SWIPE, open(tabs[from - 1]) ? from - 1 : from), open(tabs[from + 1]) ? from + 1 : from);
+      if (track) track.scrollTo({ left: x * track.clientWidth, behavior: 'instant' }); else pillAt(list, x);
+    };
+    const end = () => {
+      if (from < 0) return;
+      const tabs = tabsOf(list), track = mem(list, 'track'), to = tabs[Math.round(x)], turned = Math.round(x) !== from; from = -1; if (!to) return pillFree(list);
+      if (track) {
+        mem(track, 'held', false);
+        if (turned) to.click(); else goTo(list, to, true);
+        if (!mem(track, 'auto')) { track.style.removeProperty('scroll-snap-type'); pillFree(list); }   // already there; else the end of the scroll does it
+      } else {
+        pillAt(list, tabs.indexOf(to)); list.setAttribute('data-g-follow', 'end');   // the pill glides the rest of the way
+        mem(list, 'freeT', setTimeout(() => pillFree(list), 270));
+        if (turned) to.click();
+      }
+    };
+    list.addEventListener('wheel', e => {
+      if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || !can()) return;
+      e.preventDefault();   // the browser does not go back in its history
+      const d = e.deltaX * (e.deltaMode ? 40 : 1), a = Math.abs(d);
+      clearTimeout(idle); idle = setTimeout(end, 120);
+      if (e.timeStamp - stamp > 120) { end(); spent = false; last = 0; } stamp = e.timeStamp;   // the event's own time: a page busy with the chosen tab hands the rest of the coasting over late
+      if (spent && a > last * 1.5 + 8) spent = false;   // the coasting of a swipe only slows down: a faster event is the next swipe
+      last = a; if (spent) return;
+      move(d); if (from >= 0 && Math.abs(x - from) >= 1) { spent = true; end(); }
+    }, { passive: false });
+    list.addEventListener('touchstart', e => { end(); touch = e.touches.length === 1 && can() ? { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false } : null; }, { passive: true });
+    list.addEventListener('touchmove', e => {   // CSS gives the sideways axis to this handler (touch-action)
+      if (!touch) return; const t = e.touches[0], dx = touch.x - t.clientX, dy = touch.y - t.clientY;
+      if (!touch.on) { if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return; if (Math.abs(dx) <= Math.abs(dy)) { touch = null; return; } touch.on = true; }
+      touch.x = t.clientX; move(dx);
+    }, { passive: true });
+    ['touchend', 'touchcancel'].forEach(n => list.addEventListener(n, () => { touch = null; end(); }, { passive: true }));
   }
   function initTabs(list) {   // idempotent wiring of roles / ids / panels; run at idle, on first touch, or by Glass.init
     const tabs = tabsOf(list), n = mem(list, 'n') || mem(list, 'n', ++uid);
@@ -547,14 +599,10 @@
     let track = mem(list, 'track'); if (track || !panels.length) return track;
     track = wrapper(document.createElement('div')); track.className = 'g-tabtrack';
     panels[0].parentNode.insertBefore(track, panels[0]); panels.forEach(p => { p.hidden = false; track.appendChild(p); });
-    /* the pill of the tablist is the scroll's thumb: it sits between the tab before and the tab after in step with the scroll (data-g-follow: CSS takes --g-pl / --g-pw), and lets go when the scroll ends */
+    /* the pill of the tablist is the scroll's thumb: it sits between the tab before and the tab after in step with the scroll (pillAt), and lets go when the scroll ends */
     let t0 = 0, peeked = null, touch = null, follow = () => {
       const w = track.clientWidth, tabs = tabsOf(list); if (!w || !tabs.length) return;
-      const x = Math.min(Math.max(track.scrollLeft / w, 0), tabs.length - 1), i = Math.floor(x), f = x - i, a = tabs[i], b = tabs[Math.min(i + 1, tabs.length - 1)];
-      list.style.setProperty('--g-pl', a.offsetLeft + (b.offsetLeft - a.offsetLeft) * f + 'px');
-      list.style.setProperty('--g-pw', a.offsetWidth + (b.offsetWidth - a.offsetWidth) * f + 'px');
-      tabs.forEach((t, k) => t.style.setProperty('--g-t', Math.max(0, 1 - Math.abs(x - k)).toFixed(3)));   // how much of the chosen tab each one is: its letters take that share of the chosen colour
-      list.setAttribute('data-g-follow', '');
+      const x = Math.min(Math.max(track.scrollLeft / w, 0), tabs.length - 1); pillAt(list, x);
       tabs.forEach((t, k) => {   // what the scroll brings into view is drawn from its first pixel, not when the scroll has stopped
         const p = mem(t, 'panel'); if (!p || !p.inert || Math.abs(x - k) >= 1) return;
         wake(p); doze(track, p);
@@ -564,10 +612,11 @@
       const tabs = tabsOf(list), t = tabs[tabs.findIndex(t => t.getAttribute('aria-selected') === 'true') + (dx > 0 ? 1 : -1)], p = t && mem(t, 'panel');
       if (p && p.inert) { wake(p); doze(track, p); }
     }, settle = end => {
-      if (mem(track, 'auto')) return;
+      if (mem(track, 'auto') || mem(track, 'held')) return;   // held: a swipe over the tabs moves the box (swipeTabs)
+      track.style.removeProperty('scroll-snap-type');
       const w = track.clientWidth, i = w ? Math.round(track.scrollLeft / w) : 0, tabs = tabsOf(list), t = tabs[i]; peeked = null;
       if (t && t.getAttribute('aria-selected') !== 'true') { selectTab(list, t, false, false, true); writeHash(t); }
-      if (end || Math.abs(track.scrollLeft - i * w) < 1) { list.removeAttribute('data-g-follow'); list.style.removeProperty('--g-pl'); list.style.removeProperty('--g-pw'); tabs.forEach(x => x.style.removeProperty('--g-t')); }
+      if (end || Math.abs(track.scrollLeft - i * w) < 1) pillFree(list);
     };
     mem(track, 'follow', follow);
     track.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) ahead(e.deltaX); }, { passive: true });
@@ -577,7 +626,7 @@
       touch = null; if (Math.abs(dx) > Math.abs(dy)) ahead(dx);
     }, { passive: true });
     track.addEventListener('scroll', () => { follow(); clearTimeout(t0); t0 = setTimeout(settle, 140); }, { passive: true });   // scrollend where there is one, else the pause of the scroll
-    track.addEventListener('scrollend', () => { clearTimeout(t0); mem(track, 'auto', false); settle(true); });
+    track.addEventListener('scrollend', () => { if (mem(track, 'held')) return; clearTimeout(t0); mem(track, 'auto', false); settle(true); });
     if (window.ResizeObserver) new ResizeObserver(() => alignTrack(list)).observe(track);
     mem(list, 'track', track); return track;
   }
@@ -590,7 +639,7 @@
     const far = Math.abs(track.scrollLeft - p.offsetLeft) > 1;
     smooth = smooth && far && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     mem(track, 'auto', smooth); clearTimeout(mem(track, 'autoT'));
-    if (smooth) mem(track, 'autoT', setTimeout(() => mem(track, 'auto', false), 900));   // no scrollend: the flag does not stay
+    if (smooth) mem(track, 'autoT', setTimeout(() => { mem(track, 'auto', false); if (!mem(track, 'held')) track.style.removeProperty('scroll-snap-type'); }, 900));   // no scrollend: the flag does not stay
     if (smooth) mem(track, 'follow')();   // the pill is the scroll's from this very moment, not from its first frame
     track.scrollTo({ left: p.offsetLeft, behavior: smooth ? 'smooth' : 'instant' });
   }
