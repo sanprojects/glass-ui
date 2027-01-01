@@ -531,60 +531,59 @@
     if (!list.hasAttribute('data-g-follow')) list.setAttribute('data-g-follow', '');
   }
   function pillFree(list) { list.removeAttribute('data-g-follow'); list.style.removeProperty('--g-pl'); list.style.removeProperty('--g-pw'); tabsOf(list).forEach(t => t.style.removeProperty('--g-t')); }
-  /* A sideways swipe over the tabs themselves, by two fingers on a trackpad or by one on a touch screen: the pill goes with it, one tab at most, as a page of the panels does, and the tab it stops at is clicked.
-     With panels their scroll box goes along. Tabs wider than their box scroll themselves, natively. Not on a tab with data-g-no-swipe (a button that adds one), and not past it; on the tablist it turns this off. */
-  const SWIPE = 120;   // px of the gesture from one tab to the next
+  /* A sideways swipe over the tabs themselves, by two fingers on a trackpad or by one on a touch screen, is a native scroll, the same as over the panels: the tablist lies (sticky, so it stands still) in a scroll box
+     with one snap stop per tab, as far apart as the tablist (or the panel) is wide. The pill, and the box of the panels if there are any, go in step with that scroll, and the tab it stops at is clicked.
+     Tabs wider than their box scroll themselves instead (no stops then). A tab with data-g-no-swipe (a button that adds one) has no stop; on the tablist it turns this off. */
   function swipeTabs(list) {
-    let from = -1, x = 0, idle = 0, spent = false, ours = false, peak = 0, low = Infinity, recent = [], stamp = 0, turned = 0, touch = null;
-    const can = () => !list.hasAttribute('data-g-no-swipe') && list.scrollWidth <= list.clientWidth + 1, open = t => t && t.offsetWidth && !t.disabled && t.getAttribute('aria-disabled') !== 'true' && !t.hasAttribute('data-g-no-swipe');
-    const move = d => {
-      const tabs = tabsOf(list), track = mem(list, 'track');
-      if (from < 0) { from = x = tabs.findIndex(t => t.getAttribute('aria-selected') === 'true'); if (from < 0) return; clearTimeout(mem(list, 'freeT')); if (track) { mem(track, 'held', true); mem(track, 'auto', false); track.style.scrollSnapType = 'none'; } }
-      x = Math.min(Math.max(x + d / SWIPE, open(tabs[from - 1]) ? from - 1 : from), open(tabs[from + 1]) ? from + 1 : from);
-      if (track) track.scrollTo({ left: x * track.clientWidth, behavior: 'instant' }); else pillAt(list, x);
+    if (list.hasAttribute('data-g-no-swipe') || !list.parentNode) return;
+    const box = wrapper(document.createElement(list.tagName === 'SPAN' ? 'span' : 'div')), focused = list.contains(document.activeElement) && document.activeElement;
+    box.className = 'g-tabswipe'; list.parentNode.insertBefore(box, list); box.appendChild(list); if (focused) focused.focus({ preventScroll: true });
+    let user = false, on = false, touching = false, timer = 0, known = null;
+    const chosen = () => tabsOf(list).find(t => t.getAttribute('aria-selected') === 'true');
+    const open = () => tabsOf(list).filter(t => t.offsetWidth && !t.disabled && t.getAttribute('aria-disabled') !== 'true' && !t.hasAttribute('data-g-no-swipe'));
+    const step = () => (mem(list, 'track') || box).clientWidth || 1;   // with panels the swipe is as long as theirs: they go under the fingers one to one
+    const home = () => { const i = open().indexOf(chosen()), x = box.children.length > 1 ? Math.max(i, 0) * step() : 0; if (Math.abs(box.scrollLeft - x) > 1) box.scrollTo({ left: x, behavior: 'instant' }); };
+    const release = () => {
+      clearTimeout(timer); user = on = false; const track = mem(list, 'track');
+      if (track && mem(track, 'held')) { mem(track, 'held', false); track.style.removeProperty('scroll-snap-type'); }
+      pillFree(list);
     };
-    const end = () => {
-      if (from < 0) return;
-      const tabs = tabsOf(list), track = mem(list, 'track'), to = tabs[Math.round(x)], turned = Math.round(x) !== from; from = -1; if (!to) return pillFree(list);
-      if (track) {
-        mem(track, 'held', false);
-        if (turned) to.click(); else goTo(list, to, true);
-        if (!mem(track, 'auto')) { track.style.removeProperty('scroll-snap-type'); pillFree(list); }   // already there; else the end of the scroll does it
-      } else {
-        pillAt(list, tabs.indexOf(to)); list.setAttribute('data-g-follow', 'end');   // the pill glides the rest of the way
-        mem(list, 'freeT', setTimeout(() => pillFree(list), 270));
-        if (turned) to.click();
-      }
+    const fit = () => {   // as many stops as there are tabs to stop at
+      const t = chosen(); if (!t && known && known.isConnected) return;   // a refresh has taken the mark off for a moment
+      const other = t !== known; known = t; if (on && !other) return; if (on) release();   // chosen by something else meanwhile: the swipe is over
+      const tabs = open(), n = list.scrollWidth > list.clientWidth + 1 || tabs.length < 2 || !tabs.includes(t) ? 0 : tabs.length;
+      while (box.children.length - 1 > n) box.lastChild.remove();
+      while (box.children.length - 1 < n) box.appendChild(part(document.createElement('i')));
+      for (let i = 1; i <= n; i++) box.children[i].style.left = (i - 1) * step() + 'px';
+      home();
     };
-    /* A trackpad does not say where one swipe ends and the next begins: after the fingers have left, the system sends a coasting that only slows down. So after a turn the events are spent until the speed has fallen
-       and rises again (the next swipe), or has not fallen in a quarter of a second (the fingers are still moving), or there was a pause. The gesture is the tabs' to its end, its slanted tail too: the page does not move. */
-    list.addEventListener('wheel', e => {
-      if (e.ctrlKey || !can()) return;
-      const dx = Math.abs(e.deltaX), dy = Math.abs(e.deltaY), gap = e.timeStamp - stamp, k = e.deltaMode ? 40 : 1;
-      if (gap > 200 || (dy > 2 * dx && dy * k > 8)) ours = false;
-      if (!ours && dx <= dy) return;
-      if (e.cancelable) e.preventDefault();   // nor does the browser go back in its history
-      if (gap > 200) recent = []; recent = [...recent.slice(-2), [dx * k, Math.max(gap, 8)]];
-      const a = recent.reduce((n, e) => n + e[0], 0) * 16 / Math.max(recent.reduce((n, e) => n + e[1], 0), 16);   // px a frame over the last three events: they come unevenly, and a busy page gets several as one
-      ours = true; stamp = e.timeStamp; clearTimeout(idle); idle = setTimeout(end, 120);
-      if (gap > 200) { end(); if (performance.now() - e.timeStamp < 60 || e.timeStamp - turned > 600) { spent = false; peak = 0; } }   // a pause, not a page that was busy
-      if (a > peak) { peak = a; low = Infinity; } else if (a < peak / 2) low = Math.min(low, a);
-      if (spent && (a > low * 2 + 4 || (e.timeStamp - turned > 250 && a > peak * .7))) { spent = false; peak = a; low = Infinity; }
-      if (spent) return;
-      move(e.deltaX * k); if (from >= 0 && Math.abs(x - from) >= 1) { spent = true; end(); turned = performance.now(); }
-    }, { passive: false });
-    list.addEventListener('touchstart', e => { end(); touch = e.touches.length === 1 && can() ? { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false } : null; }, { passive: true });
-    list.addEventListener('touchmove', e => {   // CSS gives the sideways axis to this handler (touch-action)
-      if (!touch) return; const t = e.touches[0], dx = touch.x - t.clientX, dy = touch.y - t.clientY;
-      if (!touch.on) { if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return; if (Math.abs(dx) <= Math.abs(dy)) { touch = null; return; } touch.on = true; }
-      touch.x = t.clientX; move(dx);
+    const settle = () => {
+      if (!on) return;
+      const t = open()[Math.round(box.scrollLeft / step())]; release();
+      if (t && t !== chosen()) t.click();
+      fit();
+    };
+    box.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) user = true; }, { passive: true });
+    box.addEventListener('touchstart', () => { user = touching = true; }, { passive: true });
+    ['touchend', 'touchcancel'].forEach(n => box.addEventListener(n, () => { touching = false; }, { passive: true }));
+    box.addEventListener('scroll', e => {
+      if (e.target !== box || !user || !box.clientWidth) return;
+      const tabs = tabsOf(list), stops = open(), x = Math.min(Math.max(box.scrollLeft / step(), 0), stops.length - 1), i = Math.floor(x), track = mem(list, 'track'); if (!stops.length) return;
+      const a = tabs.indexOf(stops[i]), at = a + (tabs.indexOf(stops[Math.min(i + 1, stops.length - 1)]) - a) * (x - i);
+      on = true;
+      if (track) { mem(track, 'held', true); mem(track, 'auto', false); track.style.scrollSnapType = 'none'; track.scrollTo({ left: at * track.clientWidth, behavior: 'instant' }); }
+      pillAt(list, at);
+      if (!('onscrollend' in window)) { clearTimeout(timer); timer = setTimeout(function wait() { if (touching) timer = setTimeout(wait, 160); else settle(); }, 160); }
     }, { passive: true });
-    ['touchend', 'touchcancel'].forEach(n => list.addEventListener(n, () => { touch = null; end(); }, { passive: true }));
+    box.addEventListener('scrollend', e => { if (e.target === box) settle(); });
+    if (window.ResizeObserver) { const r = new ResizeObserver(fit); r.observe(box); r.observe(list); }
+    if (window.MutationObserver) new MutationObserver(fit).observe(list, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-selected', 'aria-disabled', 'disabled', 'hidden', 'data-g-no-swipe'] });
+    fit();
   }
   function initTabs(list) {   // idempotent wiring of roles / ids / panels; run at idle, on first touch, or by Glass.init
     const tabs = tabsOf(list), n = mem(list, 'n') || mem(list, 'n', ++uid);
     /* panels: role="tabpanel" siblings of the tablist, matched to the tabs by order (or by aria-controls when given) */
-    const panels = [...list.parentNode.children, ...((mem(list, 'track') || { children: [] }).children)].filter(c => c.getAttribute('role') === 'tabpanel');
+    const host = list.parentNode.classList.contains('g-tabswipe') ? list.parentNode.parentNode : list.parentNode, panels = [...host.children, ...((mem(list, 'track') || { children: [] }).children)].filter(c => c.getAttribute('role') === 'tabpanel');
     owns(list, 'data-g-ready');
     tabs.forEach((t, i) => {
       if (t.getAttribute('role') !== 'tab') owns(t, 'role').setAttribute('role', 'tab');

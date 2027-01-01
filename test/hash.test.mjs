@@ -106,7 +106,7 @@ test('a refresh with the same markup moves no mark: the ruler stays and nothing 
   const r = await page.evaluate(async () => {
     const box = document.getElementById('box'), root = box.querySelector('.g-ruler'), seg = box.querySelector('.g-ruler__seg');
     let glides = 0; document.addEventListener('transitionrun', e => { if (e.target.classList.contains('g-ruler__seg')) glides++; }, true);
-    const same = [...box.children].filter(c => !c.classList.contains('g-ruler')).map(c => c.outerHTML).join('');
+    const same = [...box.children].filter(c => !c.classList.contains('g-ruler')).map(c => (c.classList.contains('g-tabswipe') ? c.firstElementChild : c).outerHTML).join('');   // a server sends the tablist, not the scroll box the kit puts it in
     Glass.morph(box, same, { key: e => e.id || null }); await new Promise(r => setTimeout(r, 600));
     return { glides, sameRoot: box.querySelector('.g-ruler') === root, sameSeg: box.querySelector('.g-ruler__seg') === seg };
   });

@@ -809,7 +809,14 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 :where(:is(.g-root,[role="listbox"]) [role="tablist"]) { display: flex; width: 100%; gap: 4px; padding: 4px; box-sizing: border-box; border-radius: var(--g-radius-pill); max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-shrink: 0;   /* a tablist that scrolls is a flex item with min-height 0: in a column it would shrink to its padding and cut its tabs */
   background: var(--g-fill-recessed); box-shadow: var(--g-edge); }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"])) { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--g-gap-inner); height: calc(var(--g-h-md) - 8px); padding: 0 var(--g-inset); border: 0; border-radius: var(--g-radius-pill); background: transparent; color: var(--g-text-3); font: 600 12px/1 var(--g-font); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; white-space: nowrap; flex-shrink: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; transition: background var(--g-dur), color var(--g-dur), box-shadow var(--g-dur); }   /* the tablist scrolls, a tab keeps its width; one longer than the list is cut */
-:where(:is(.g-root,[role="listbox"]) [role="tablist"]:not([data-g-edge], [data-g-no-swipe])) { touch-action: pan-y pinch-zoom; overscroll-behavior-x: contain; }   /* tabs that fit: a sideways swipe over them turns them (glass-ui.js swipeTabs); wider ones scroll natively */
+:where(.g-tabswipe) { width: 100%; }
+:where(nav:not([data-g-pager]) .g-tabswipe:not(:has(> [data-block]))) { width: auto; }
+.g-tabswipe { position: relative; display: block; min-width: 0; max-width: 100%; flex-shrink: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain !important; scroll-snap-type: x mandatory; scrollbar-width: none; }   /* the native scroll of a swipe over the tabs (glass-ui.js swipeTabs): the strip stands still in it, the stops are as far apart as the strip is wide */
+.g-tabswipe::-webkit-scrollbar { display: none; }
+.g-tabswipe > [role="tablist"] { position: sticky; left: 0; }
+.g-tabswipe > i { position: absolute; top: 0; width: 100%; height: 1px; scroll-snap-align: start; scroll-snap-stop: always; pointer-events: none; }
+.g-tabswipe:has(> [role="tablist"][data-fit]) { display: inline-block; width: fit-content; vertical-align: middle; }
+.g-tabswipe:not(:has(> [role="tablist"]:not([hidden]))) { display: none; }
 @media (hover: hover) { :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"]):hover) { color: var(--g-text); } }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"])[data-g-hover]) { color: var(--g-text); }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"] > :is(button, [role="tab"]), :is(.g-root,[role="listbox"]) nav a) { --g-icon-size: var(--g-icon-sm); }
@@ -834,8 +841,7 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 .g-tabtrack::-webkit-scrollbar { display: none; }
 /* a box that scrolls inside a panel passes a sideways swipe on to the track, whatever the page gave it: `overscroll-behavior: contain`, written for the vertical scroll, stops the sideways one too, even in a box with nothing to scroll sideways.
    A box that does scroll sideways moves first, the next swipe from its end turns the tab. The vertical axis stays the page's. data-g-no-swipe on a box (a carousel, a map) keeps its own rule for it and for what is in it. */
-.g-tabtrack :not([data-g-no-swipe], [data-g-no-swipe] *) { overscroll-behavior-x: auto !important; }
-.g-tabtrack [role="tablist"]:not([data-g-no-swipe], [data-g-no-swipe] *) { overscroll-behavior-x: contain !important; }   /* tabs inside a panel keep their swipe: it turns them, not the page they are on */
+.g-tabtrack :not(.g-tabswipe, [data-g-no-swipe], [data-g-no-swipe] *) { overscroll-behavior-x: auto !important; }
 .g-tabtrack > [data-g-off] { content-visibility: hidden; }   /* the script sets it on a panel that has slid out of sight: not styled, not laid out, not painted (the script keeps its height in contain-intrinsic-block-size) */
 .g-tabtrack > [role="tabpanel"] { flex: 0 0 100%; min-width: 0; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; transition: none; }
 
@@ -871,7 +877,7 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > ul > li) { flex: none; color: inherit; }
 :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > ul > li[hidden]) { display: none; }
 :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > div) { display: flex; align-items: center; gap: var(--g-gap); flex: none; }
-:where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > [role="tablist"], :is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > div > [role="tablist"]):where(:not([data-block])) { width: auto; }   /* a bar is a row: tabs in it are as wide as their tabs (elsewhere the strip takes the full width, and here it would push all that follows out of the bar); data-block keeps it */
+:where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > [role="tablist"], :is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > div > [role="tablist"], :is(.g-root,[role="listbox"]) nav:not([data-g-pager]) .g-tabswipe > [role="tablist"]):where(:not([data-block])) { width: auto; }   /* a bar is a row: tabs in it are as wide as their tabs (elsewhere the strip takes the full width, and here it would push all that follows out of the bar); data-block keeps it */
 :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager])) > *, :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > div) > * { align-self: center; }   /* whatever the heights, every item of the bar sits on its centre line: also in the grid of a bar with a field, and for an item a page gave a margin or a size of its own */
 :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > ul) { align-items: center; }
 :where(:is(.g-root,[role="listbox"]) nav:not([data-g-pager]) > ul > li > a), .g-nav__morebtn { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--g-gap-inner); height: var(--g-h-md); padding: 0 var(--g-inset); border-radius: var(--g-radius-pill); color: var(--g-text-2); font-weight: 500; font-size: var(--g-fs-subhead); text-decoration: none; transition: background var(--g-dur), color var(--g-dur); }
@@ -1283,7 +1289,6 @@ button:is([data-hint], :where(.g-field[title]:not([data-no-hint], [data-no-hint]
     border-radius: var(--g-radius-pill); background: var(--g-thumb); box-shadow: var(--g-thumb-edge); transition: left var(--g-dur-md) var(--g-ease), right var(--g-dur-md) var(--g-ease); }
   [role="tablist"][data-variant="underline"]::after { top: calc(anchor(bottom) - 2px); bottom: auto; height: 2px; border-radius: 0; background: var(--g-ink); box-shadow: none; }
   [role="tablist"][data-g-follow]::after { left: var(--g-pl); right: auto; width: var(--g-pw); transition: none; }   /* a scroll drives the pill (glass-ui.js trackOf, swipeTabs) */
-  [role="tablist"][data-g-follow="end"]::after { transition: left var(--g-dur) var(--g-ease), width var(--g-dur) var(--g-ease); }   /* the finger has let go: the rest of the way */
   [role="tablist"][data-g-follow][data-g-follow] > * { color: color-mix(in srgb, var(--g-text) calc(var(--g-t, 0) * 100%), var(--g-text-3)); transition: none; }   /* the letters go from the resting colour to the chosen one by the share of the scroll */
   [role="tablist"][data-g-follow][data-g-follow][data-variant="underline"] > * { color: color-mix(in srgb, var(--g-text) calc(var(--g-t, 0) * 100%), var(--g-text-2)); }
 }
