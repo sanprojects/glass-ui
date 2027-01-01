@@ -825,7 +825,7 @@ button.g-input-end[data-g-hover], .g-input-start[data-g-hover] { background: var
 :where(:is(.g-root,[role="listbox"]) [role="tablist"][data-variant="underline"] > *) { height: var(--g-h-md); padding: 0 2px; border-radius: 0; box-shadow: none; background: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 :where(:is(.g-root,[role="listbox"]) [role="tablist"][data-variant="underline"] > [aria-selected="true"], :is(.g-root,[role="listbox"]) [role="tablist"][data-variant="underline"]:not(:has([aria-selected="true"])) > :is(button, [role="tab"]):first-child) { background: none; color: var(--g-text); border-bottom-color: var(--g-ink); box-shadow: none; }
 :where(:is(.g-root,[role="listbox"]) [role="tabpanel"]) { padding-top: var(--g-gap); font-size: var(--g-fs-subhead); line-height: 1.33; color: var(--g-text-2); }
-[role="tabpanel"][hidden], [role="tablist"]:not([data-g-ready]) ~ [role="tabpanel"]:not([role="tablist"] + *) { display: none; }
+[role="tabpanel"][hidden]:not([hidden="until-found"]), [role="tablist"]:not([data-g-ready]) ~ [role="tabpanel"]:not([role="tablist"] + *) { display: none; }
 /* a panel rises in when its tab is chosen: @starting-style (the one that is hidden again leaves at once, so the layout never holds two) */
 [role="tabpanel"] { transition: transform var(--g-dur-md) var(--g-ease); }
 @starting-style { [role="tabpanel"] { transform: translateY(6px); } }
@@ -1085,7 +1085,12 @@ table[data-g-cols] :is(th, td) { max-width: none !important; }   /* set with the
 :is(.g-list:not([data-grid]), [data-columns]):where(:has(> :first-child + * + * + * + * + * + * + * + * + * + * + * + :not([hidden]))) { --g-cap: 99; }
 }
 .g-shell .g-list:not([data-grid]):has(> li[data-icon]) { column-count: 1; column-width: auto; }   /* a tree in a panel is one column */
-.g-list > li[hidden] { display: none; }
+.g-list > li[hidden]:not([hidden="until-found"]) { display: none; }
+/* what "Show more" and a tab hide the browser's own search finds and brings back (hidden="until-found", glass-ui.js hide()): out of the layout meanwhile, with no place and no gap of its own */
+:is(.g-list > li, [role="tabpanel"])[hidden="until-found"] { position: absolute; min-height: 0; height: 0; padding: 0; border: 0; margin: 0; overflow: hidden; pointer-events: none; }
+/* the words Glass.mark() found (glass-mark.js). Plain colours: a custom property does not reach a ::highlight() in every browser */
+::highlight(g-mark) { background-color: rgb(255 196 0 / .28); }
+@media (forced-colors: active) { ::highlight(g-mark) { background-color: Mark; color: MarkText; } }
 .g-list > li > :is(span, a) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-list > li > a { color: inherit; text-decoration: none; }
 /* What is positioned in a row (the edge of a pill, the link over a whole row) is laid out in the box that clips it. In columns that nothing clips Chrome lays out

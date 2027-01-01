@@ -669,7 +669,7 @@
       if (track) {
         p.inert = !on;
         if (on) wake(p); else doze(track, p);
-      } else p.hidden = !on;
+      } else hide(p, !on);
     });
     revealTab(list, t, !silent);   // the chosen tab is brought into the strip, by a click or by a swipe of the page alike; the strip itself only scrolls, smoothly
     if (track && !fromScroll) goTo(list, t, !silent);
@@ -800,11 +800,22 @@
   });
 
   /* initX(el) only prepares the markup / ARIA once (no listeners); the behaviour is delegated on `document` (see on) and reads its state from the DOM or from mem(). */
+  /* Hidden from the eye, found by the browser's search in the page (Ctrl+F) and by a link to a text: the browser opens what it finds (beforematch, below). Without hidden="until-found" it is plain hidden */
+  const FINDS = 'onbeforematch' in document.documentElement;
+  function hide(n, off) {
+    if (!FINDS) { n.hidden = off; return; }
+    if (off) { n.setAttribute('hidden', 'until-found'); n.setAttribute('aria-hidden', 'true'); } else { n.hidden = false; n.removeAttribute('aria-hidden'); }   /* its box is still there: a screen reader would count empty rows */
+  }
+  on('beforematch', '.g-list[data-g-more] > li, [role="tabpanel"]', (e, n) => {
+    if (e.target !== n) return;   // something of the page's own inside
+    if (n.matches('li')) { moreSet(n.parentNode, true); fire(n.parentNode, 'g:more', { expanded: true }); return; }
+    const t = n.id && $$('[role="tablist"][data-g-ready] > *').find(x => mem(x, 'panel') === n); if (t) { selectTab(t.parentNode, t, false); writeHash(t); }
+  });
   /* "Show K more": the button lives in .g-more right after the list */
   function moreSet(list, open) {
     const n = num(list, 'data-g-more', 5), items = [...list.children], btn = list.nextElementSibling.querySelector('button');
     const rest = items.length - n, tpl = data(list, 'more-label', 'Show {n} more'), less = data(list, 'less-label', 'Show less');
-    items.forEach((li, i) => { li.hidden = !open && i >= n; });
+    items.forEach((li, i) => { hide(li, !open && i >= n); });
     aria(btn, 'expanded', open);
     btn.setAttribute('data-icon', 'chevron-down'); btn.textContent = open ? less : tpl.replace('{n}', rest);
   }
@@ -1937,7 +1948,7 @@
     root.setAttribute('data-g-part', '');   // the kit's own part: a morph of the box (a refresh) leaves it where it stands, not in the content it compares
     if (page) { root.classList.add('g-ruler--page'); document.body.appendChild(root); } else box.insertBefore(root, box.firstChild);
     function anchors() {   // the sections written in the markup
-      const top = page ? -scrollY : box.getBoundingClientRect().top - box.scrollTop, all = $$('[data-ruler]', page ? document : box).filter(a => a.getClientRects().length && !a.closest('[inert]'));   // a section that is not shown (a hidden tab, an inert panel of the tab scroll) has no mark
+      const top = page ? -scrollY : box.getBoundingClientRect().top - box.scrollTop, all = $$('[data-ruler]', page ? document : box).filter(a => a.getClientRects().length && !a.closest('[inert], [hidden]'));   // a section that is not shown (a hidden tab, an inert panel of the tab scroll) has no mark
       return all.map((a, i) => {
         const y = a.getBoundingClientRect().top - top, next = all[i + 1];
         return { label: a.getAttribute('data-ruler') || (a.hasAttribute('data-ruler-auto') ? '' : a.id) || a.textContent.trim() || a.id, id: a.id, el: a, from: y, to: next ? next.getBoundingClientRect().top - top : sHeight() };

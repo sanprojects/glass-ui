@@ -13,6 +13,7 @@
     { "file": "glass-ui-liquid.js", "load": "defer", "part": "liquid" },
     { "file": "glass-appearance.js", "load": "defer", "part": "appearance" },
     { "file": "glass-voice.js", "load": "defer", "part": "voice" },
+    { "file": "glass-mark.js", "load": "defer", "part": "mark" },
     { "file": "glass-span.js", "load": "defer", "part": "span" },
     { "file": "glass-gpu.js", "load": "defer", "part": "gpu" },
     { "file": "glass-waves.js", "load": "defer", "part": "appearance" }

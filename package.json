@@ -44,6 +44,8 @@
     "glass-gpu.min.js",
     "glass-voice.js",
     "glass-voice.min.js",
+    "glass-mark.js",
+    "glass-mark.min.js",
     "glass-span.js",
     "glass-span.min.js",
     "glass-waves.css",
